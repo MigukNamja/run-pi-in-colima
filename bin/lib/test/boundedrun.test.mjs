@@ -9,6 +9,8 @@ import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const MODULE = resolve(ROOT, "bin", "lib", "boundedrun.sh");
+const PS = resolveCmd("ps");
+const SLEEP_BIN = resolveCmd("sleep");
 const WATCHDOG_SHAPE = /\(\s*trap\b.*?kill \$\(jobs -p\).*?sleep\s+[^&]*&\s*\w+=\$!;.*?\bwait\b.*?\)\s*(?:<\/dev\/null\s*)?>\/dev\/null\s+2>&1\s*&/s;
 const PROBE = resolve(ROOT, "bin", "lib", "afkdoctorlib", "probe.sh");
 
@@ -109,27 +111,40 @@ wait "$kpid" 2>/dev/null || true`);
   assert.match(r.stdout, /nomarker/, "an unfinished timeout writes no marker");
 });
 
-test("#2202 a fast-exiting command leaves no timeout sleep running: the watchdog nap never outlives bounded_run", () => {
-  const dir = mkdtempSync(resolve(tmpdir(), "boundedrun-nap-"));
+const census = (napLog) => `naps=0; leaked=0
+while read -r p; do
+  [ -z "\$p" ] && continue
+  naps=\$((naps + 1))
+  kill -0 "\$p" 2>/dev/null || continue
+  st=\$(${JSON.stringify(PS)} -o stat= -p "\$p" 2>/dev/null)
+  st="\${st//[[:space:]]/}"
+  case "\$st" in ''|Z*) continue ;; esac
+  cmd=\$(${JSON.stringify(PS)} -o cmd= -p "\$p" 2>/dev/null)
+  case "\$cmd" in *sleep*) leaked=\$((leaked + 1)); kill "\$p" 2>/dev/null ;; esac
+done < ${JSON.stringify(napLog)} 2>/dev/null
+echo "naps=\$naps leaked=\$leaked"`;
+
+const napDir = (tag) => {
+  const dir = mkdtempSync(resolve(tmpdir(), `boundedrun-${tag}-`));
   const tools = join(dir, "tools");
   const napLog = join(dir, "nap.log");
   mkdirSync(tools, { recursive: true });
   linkBoringTools(tools);
   rmSync(join(tools, "sleep"), { force: true });
-  writeFileSync(join(tools, "sleep"), `#!/bin/sh\nprintf '%s\\n' "$$" >> ${JSON.stringify(napLog)}\nexec ${JSON.stringify(resolveCmd("sleep"))} "$@"\n`, { mode: 0o755 });
+  writeFileSync(join(tools, "sleep"), `#!/bin/sh\nprintf '%s\\n' "$$" >> ${JSON.stringify(napLog)}\nexec ${JSON.stringify(SLEEP_BIN)} "$@"\n`, { mode: 0o755 });
+  return { dir, tools, napLog };
+};
+
+test("#2202 a fast-exiting command leaves no timeout sleep running: the watchdog nap never outlives bounded_run", () => {
+  const { dir, tools, napLog } = napDir("nap");
   writeFileSync(join(tools, "gh"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
   try {
     const script = `set -u
 source "${MODULE}"
 cd "${dir}"
 for ((i = 0; i < 1000; i++)); do bounded_run out 30 gh issue view 1 --json state --jq .state; done
-naps=0; leaked=0
-while read -r p; do
-  [ -z "$p" ] && continue
-  naps=$((naps + 1))
-  if kill -0 "$p" 2>/dev/null; then leaked=$((leaked + 1)); kill "$p" 2>/dev/null; fi
-done < "${napLog}" 2>/dev/null
-echo "naps=$naps leaked=$leaked"`;
+${JSON.stringify(SLEEP_BIN)} 1
+${census(napLog)}`;
     const r = spawnSync(BASH, ["-c", script], { cwd: dir, encoding: "utf8", timeout: spawnBackstopMs(), env: { PATH: tools } });
     assert.equal(r.status, 0, r.stderr);
     const m = r.stdout.match(/naps=(\d+) leaked=(\d+)/);
@@ -137,7 +152,33 @@ echo "naps=$naps leaked=$leaked"`;
     const naps = Number(m[1]);
     const leaked = Number(m[2]);
     assert.ok(naps >= 50, `need >=50 recorded naps before a zero-leak verdict counts; got ${naps} — a starved run forked too few to prove the shape`);
-    assert.equal(leaked, 0, `the fork-before-trap race (#2202) leaks the watchdog nap; detection is load-dependent — it fires under parallel load, not on an idle machine`);
+    assert.equal(leaked, 0, "a live watchdog nap outlived bounded_run — the #2202 leak; the census excludes unreaped naps (kill -0 succeeds on zombies) and recycled pids, so every count here is a real live sleep");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#2244 the census still counts a real leak: a pre-#2202 trap-ordered watchdog orphans a live nap", () => {
+  const { dir, tools, napLog } = napDir("leak");
+  writeFileSync(join(tools, "gh"), `#!/bin/sh\ni=0\nwhile [ ! -s ${JSON.stringify(napLog)} ] && [ "$i" -lt 2000000 ]; do i=$((i + 1)); done\nexit 1\n`, { mode: 0o755 });
+  const shipped = readFileSync(MODULE, "utf8");
+  const ordered = `trap 'kill $(jobs -p) 2>/dev/null; exit 0' TERM; sleep "$tmo" & nap=$!;`;
+  assert.ok(shipped.includes(ordered), "the shipped watchdog must carry the post-#2202 trap ordering for the negative control to bite");
+  const prefixOrder = shipped.replace(ordered, () => `sleep "$tmo" & nap=$!; ${JSON.stringify(SLEEP_BIN)} 1; trap 'kill "$nap" 2>/dev/null; exit 0' TERM;`);
+  writeFileSync(join(dir, "boundedrun-prefix.sh"), prefixOrder);
+  try {
+    const script = `set -u
+source "${join(dir, "boundedrun-prefix.sh")}"
+cd "${dir}"
+bounded_run out 30 gh issue view 1
+${JSON.stringify(SLEEP_BIN)} 1
+${census(napLog)}`;
+    const r = spawnSync(BASH, ["-c", script], { cwd: dir, encoding: "utf8", timeout: spawnBackstopMs(), env: { PATH: tools } });
+    assert.equal(r.status, 0, r.stderr);
+    const m = r.stdout.match(/naps=(\d+) leaked=(\d+)/);
+    assert.ok(m, `the probe reports its nap census, got: ${r.stdout}`);
+    assert.equal(Number(m[1]), 1, "the child exits only after the nap is recorded, so exactly one nap is in play");
+    assert.equal(Number(m[2]), 1, "the pre-#2202 ordering orphans a live sleep the census must count — a real leak still fails the test");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
