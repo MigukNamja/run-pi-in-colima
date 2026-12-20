@@ -8,31 +8,6 @@
 # .gitignore ignores, dot directories and build output.
 # exclude = ["vendor/", "tests/fixtures/"]
 #
-# zanity 0.7.39 aborts (`thread 1 panic: reading the value of an empty setting`, SIGABRT, exit 134
-# on macOS and linux alike, no report written) on a project-file line whose entire value is one
-# quoted string — an ordinary bash array element, or the last argument of a continued command.
-# A trailing comment does not defuse it: the comment is stripped before the value is read, which is
-# what empties it. A second quoted string or any bare token on the line does avoid it. It crashes in
-# `checkLine` before the rule gate, so no `[rules]` or `[paths]` setting avoids it; only `exclude`
-# keeps `zanity check` runnable. Listed files get no rules at all, so this is a blind spot, not a
-# fix: each entry comes out when upstream fixes the panic. While listed, the 22 `relaxed-check`
-# findings the 0.7.33 baseline holds for these files stop being enforced.
-exclude = [
-  ".github/scripts/suite-log-verdict.sh",
-  "bin/init-repo.sh",
-  "bin/lib/afkdoctorlib/hook.sh",
-  "bin/lib/afkreportlib/attribution.sh",
-  "bin/lib/herdrrelease.sh",
-  "bin/lib/slice/shipmanifest.sh",
-  "harness/fixtures/compatroundtrip/scaffold/bin/init-repo.sh",
-  "harness/fixtures/compatroundtrip/scaffold/bin/lib/envexample.sh",
-  "harness/fixtures/compatroundtrip/scaffold/bin/lib/herdrrelease.sh",
-  "harness/fixtures/compatroundtrip/scaffold/bin/lib/providerkeys.sh",
-  "scripts/host-profile/host-profile.sh",
-  "test/e2e/smoke.sh",
-  "vito/cezar/lib/tools.sh",
-]
-
 # `zanity check --infer` also asks a decision model what code structure can't settle, such
 # as whether an error message misleads. It sends only the source of the functions it asks
 # about, and caches every answer. By default it asks TypeSafe's Jev, which needs
