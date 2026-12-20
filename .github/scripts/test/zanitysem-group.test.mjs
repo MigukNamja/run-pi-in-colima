@@ -13,6 +13,7 @@ import { spawnJoined } from "../suite-spawn.mjs";
 import { reapGroup } from "../zanitysem.mjs";
 
 const SCRIPT = join(import.meta.dirname, "..", "zanitysem.mjs");
+const AWAITCOND = join(import.meta.dirname, "..", "..", "..", "harness", "lib", "awaitcond.mjs");
 const ON = '[semantic]\nurl = "http://127.0.0.1:8080"\n';
 
 function scene() {
@@ -72,13 +73,13 @@ const sleepy = (tree, file) => {
 
 const harness = (tree, body) => {
   const file = join(tree.root, "harness.mjs");
-  writeFileSync(file, `import { existsSync, readFileSync } from "node:fs";\nimport { reapGroup, semanticRun } from "${SCRIPT}";\n${body}\n`);
+  writeFileSync(file, `import { existsSync, readFileSync } from "node:fs";\nimport { awaitCond } from "${AWAITCOND}";\nimport { reapGroup, semanticRun } from "${SCRIPT}";\n${body}\n`);
   return file;
 };
 
 const call = (tree, bin) => `semanticRun({ zanity: ${JSON.stringify(bin)}, snapshot: ${JSON.stringify(tree.snap)}, store: ${JSON.stringify(join(tree.root, "store.db"))}, files: ["a.mjs"], secs: 30 })`;
 
-const wait = (file) => `const end = Date.now() + 20000;\nwhile (!existsSync(${JSON.stringify(file)}) && Date.now() < end) await new Promise((r) => setTimeout(r, 10));`;
+const wait = (file) => `await awaitCond("the stub to name its descendant", () => existsSync(${JSON.stringify(file)}), { budgetMs: 20000 });`;
 
 test("a Ctrl-C mid-pass takes the whole run with it, because the pass runs in a group of its own", () =>
   held(async (tree) => {

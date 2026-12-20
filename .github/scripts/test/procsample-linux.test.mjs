@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { readProcs, testFilesIn } from "../domainslib/procsample.mjs";
+import { awaitCond } from "../../../harness/lib/awaitcond.mjs";
 
 const NO_PROC =
   process.platform !== "linux" &&
@@ -35,13 +36,33 @@ test("the test-file lookup falls back to a linux row's command when that pid's c
 });
 
 test("sampling a tree that is dying never throws and never yields a half row", { skip: NO_PROC }, async () => {
-  const closed = Array.from({ length: 6 }, () => {
-    const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60);"], { stdio: "ignore" });
-    return new Promise((done) => child.on("close", done));
+  let exited = 0;
+  const children = Array.from({ length: 6 }, () => spawn(process.execPath, ["-e", "setTimeout(() => {}, 60);"], { stdio: "ignore" }));
+  const dying = new Set(children.map((child) => child.pid));
+  const closed = children.map(
+    (child) =>
+      new Promise((done) =>
+        child.on("close", (code, signal) => {
+          assert.equal(code, 0, `a dying child exited with code ${JSON.stringify(code)} on signal ${JSON.stringify(signal)}; the sampler must sample a clean exit, not a corpse it cannot read`);
+          exited += 1;
+          done();
+        }),
+      ),
+  );
+  let samples = 0;
+  let seenAlive = 0;
+  let seenGone = 0;
+  await awaitCond("all six dying children to exit", () => exited >= 6, {
+    observe: () => {
+      const procs = sample();
+      samples += 1;
+      const present = procs.filter((p) => dying.has(p.pid)).length;
+      if (present > 0) seenAlive += 1;
+      else seenGone += 1;
+      return `${present} of 6 dying children in the table after ${samples} samples`;
+    },
   });
-  for (let i = 0; i < 12; i++) {
-    sample();
-    await new Promise((r) => setTimeout(r, 10));
-  }
   await Promise.all(closed);
+  assert.ok(seenAlive > 0, `the ${samples} samples over the dying window never caught one of the six children in the table; a wait that never sampled a live dying tree proves nothing about sampling it`);
+  assert.ok(seenGone > 0, `the ${samples} samples over the dying window caught all six children every time, so none was ever seen leaving; the wait must sample the tree across the children's exit, not only before or only after it`);
 });
