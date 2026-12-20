@@ -64,7 +64,7 @@ test("#528 afkrunlog_stop_tail kills a live follower pid and drains a second tim
       'touch "$drained"',
       "sleep 30 & echo $! > \"$tailpid\"",
       'tp="$(cat "$tailpid")"',
-      "afkrunlog_stop_tail",
+      'afkrunlog_stop_tail "$tailpid" "$drained" "$stopf"',
       'wrc=0; wait "$tp" 2>/dev/null || wrc=$?',
       'if kill -0 "$tp" 2>/dev/null; then state=alive; else state=gone; fi',
       'printf "wrc=%s state=%s stopf=%s\\n" "$wrc" "$state" "$([ -e "$stopf" ] && echo yes || echo no)"',
