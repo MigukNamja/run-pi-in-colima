@@ -7,9 +7,8 @@
 .github/scripts/zanitysem.mjs
 afk-run/test/humanonly/humanonlywitness.mjs
 afk-run/test/humanonlymounts-docker.acceptance.mjs
-bin/afk.sh
 bin/lib/boundedrun.sh
-bin/tui.sh
+bin/lib/launcherprelude.sh
 harness/fixtures/compatroundtrip/scaffold/.sandcastle/herdr-broker.mjs
 harness/lib/afklivestub.mjs
 herdr/test/herdrbroker/herdrbroker-fork.test.mjs

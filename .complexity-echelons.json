@@ -119,6 +119,7 @@
     "worktreeprovision": 10,
     "autolock": 20,
     "verdicts": 0,
-    "afkpostrun": 55
+    "afkpostrun": 55,
+    "launcherprelude": 40
   }
 }

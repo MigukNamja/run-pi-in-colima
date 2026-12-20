@@ -69,25 +69,9 @@ fi
 launcher_preflight
 mac_tailnet_state
 
-source bin/lib/advisorstage.sh 2>/dev/null \
-  || { echo "ERROR: bin/lib/advisorstage.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
-info() { printf '%s\n' "==> $*"; }
-warn() { printf '%s\n' "WARNING: $*" >&2; }
-advisorstage_promote || warn "advisor config promotion failed — the launch continues with the config already staged."
-
-source bin/lib/gitleakspin.sh 2>/dev/null \
-  || warn "bin/lib/gitleakspin.sh could not be sourced — this launch runs without the gitleaks notice."
-if command -v gitleakspin_notice >/dev/null 2>&1; then
-  gitleakspin_notice
-  ( gitleakspin_refresh ) </dev/null >/dev/null 2>&1 &
-fi
-
-source bin/lib/zanitynotice.sh 2>/dev/null \
-  || warn "bin/lib/zanitynotice.sh could not be sourced — this launch runs without the zanity notice."
-if command -v zanitynotice >/dev/null 2>&1; then
-  zanitynotice
-  ( ZANITY_PIN_ALLOW_FETCH=1 zanitynotice_refresh ) </dev/null >/dev/null 2>&1 &
-fi
+source bin/lib/launcherprelude.sh 2>/dev/null \
+  || { echo "ERROR: bin/lib/launcherprelude.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
+launcher_notices plain
 
 TUI=.sandcastle/tui.mts DF=.sandcastle/Dockerfile
 # #157: list-MEMBERSHIP drift — the re-pin above re-versions only packages

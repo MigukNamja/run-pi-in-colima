@@ -6,7 +6,7 @@
         "loc_per_fn": 15
       },
       "afk": {
-        "loc_per_fn": 121
+        "loc_per_fn": 107
       },
       "afk-doctor": {
         "loc_per_fn": 89
@@ -145,6 +145,9 @@
       },
       "launcherlib": {
         "loc_per_fn": 12
+      },
+      "launcherprelude": {
+        "loc_per_fn": 36
       },
       "launchers": {
         "loc_per_fn": 36
@@ -333,7 +336,7 @@
         "loc_per_fn": 8
       },
       "tui": {
-        "loc_per_fn": 119
+        "loc_per_fn": 103
       },
       "tui-secrets-probe": {
         "loc_per_fn": 22
