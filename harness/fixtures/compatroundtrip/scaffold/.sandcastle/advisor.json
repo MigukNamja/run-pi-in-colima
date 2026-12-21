@@ -1,8 +1,7 @@
 {
-  "advisor": "greenpt/deepseek-v4.1-flash",
-  "advisorEffort": "high",
-  "advisorFallbackModel": "tensorx/z-ai/glm-5.3-flash",
-  "executor": "greenpt/glm-5.3-flash",
-  "executorEffort": "medium",
-  "advisorOutcomeLogging": false
+  "executor": "omlx/m5-nano-q4",
+  "executorEffort": "high",
+  "advisor": "omlx/m5-nano-q4",
+  "advisorEffort": "max",
+  "advisorFallbackModel": "sonnet-5.5"
 }
