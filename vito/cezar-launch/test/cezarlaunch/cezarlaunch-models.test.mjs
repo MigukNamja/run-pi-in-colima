@@ -12,6 +12,8 @@ const GRANTS = [{ name: "ANTHROPIC_API_KEY", hosts: ["api.anthropic.com"] }, { n
 const ANTHROPIC = { baseUrl: "https://api.anthropic.com", api: "anthropic-messages", apiKey: "${ANTHROPIC_API_KEY}", models: [{ id: "claude-opus-5-5" }] };
 const GREENPT = { baseUrl: "https://api.greenpt.invalid/v1", apiKey: "${GREENPT_API_KEY}", models: [{ id: "glm-5.3-flash" }] };
 const ADVISOR = { advisor: "anthropic/claude-opus-5-5", executor: "anthropic/claude-opus-5-5", advisorFallbackModel: "greenpt/glm-5.3-flash" };
+const OMLX = { baseUrl: "http://127.0.0.1:8005/v1", api: "openai-completions", apiKey: "${OMLX_API_KEY}", authHeader: true, models: [{ id: "m5-nano-q4", reasoning: true, input: ["text"], thinkingLevelMap: { high: "high" } }] };
+const OMLX_ADVISOR = { advisor: "anthropic/claude-opus-5-5", advisorEffort: "high", executor: "omlx/m5-nano-q4", executorEffort: "high", advisorFallbackModel: "greenpt/glm-5.3-flash" };
 
 function fixture({ providers = { anthropic: ANTHROPIC, greenpt: GREENPT }, advisor = ADVISOR } = {}) {
   const home = mkdtempSync(join(tmpdir(), "models-render-"));
@@ -21,7 +23,7 @@ function fixture({ providers = { anthropic: ANTHROPIC, greenpt: GREENPT }, advis
   return { home, out: join(home, ".cezar", "cockpit", "pi-agent") };
 }
 
-const render = (home, grants = GRANTS) => renderPiAgent({ home, vitoRoot: ROOT, grants });
+const render = (home, grants = GRANTS, options = {}) => renderPiAgent({ home, vitoRoot: ROOT, grants, ...options });
 const cockpitEntries = (home) => readdirSync(join(home, ".cezar", "cockpit")).sort();
 
 test("an env reference renders as the placeholder, only providers survive, advisor.json and the extension are copied", () => {
@@ -34,6 +36,24 @@ test("an env reference renders as the placeholder, only providers survive, advis
   assert.ok(existsSync(join(out, "extensions", "only-my-models.js")));
   assert.equal(statSync(join(out, "models.json")).mode & 0o222, 0);
   assert.deepEqual(cockpitEntries(home), ["pi-agent"]);
+});
+
+test("the oMLX route renders a loopback forward with placeholder auth and preserves both efforts", () => {
+  const { home, out } = fixture({ providers: { anthropic: ANTHROPIC, greenpt: GREENPT, omlx: OMLX }, advisor: OMLX_ADVISOR });
+  render(home, [...GRANTS, { name: "OMLX_API_KEY", hosts: ["host.docker.internal"] }], { omlx: "host.docker.internal:8005" });
+  const doc = JSON.parse(readFileSync(join(out, "models.json"), "utf8"));
+  assert.equal(doc.providers.omlx.baseUrl, "http://127.0.0.1:8010/v1");
+  assert.equal(doc.providers.omlx.apiKey, "placeholder");
+  assert.equal(doc.providers.omlx.authHeader, true);
+  assert.deepEqual(doc.providers.omlx.models[0].thinkingLevelMap, { high: "high" });
+  assert.deepEqual(JSON.parse(readFileSync(join(out, "advisor.json"), "utf8")), OMLX_ADVISOR);
+});
+
+test("the oMLX route leaves the upstream host grant to the proxy", () => {
+  const { home, out } = fixture({ providers: { anthropic: ANTHROPIC, greenpt: GREENPT, omlx: OMLX }, advisor: OMLX_ADVISOR });
+  render(home, [...GRANTS, { name: "OMLX_API_KEY", hosts: ["route.example"] }], { omlx: "route.example:9005" });
+  const doc = JSON.parse(readFileSync(join(out, "models.json"), "utf8"));
+  assert.equal(doc.providers.omlx.baseUrl, "http://127.0.0.1:8010/v1");
 });
 
 test("a literal key refuses the start, names the provider and leaves no file", () => {

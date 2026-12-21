@@ -14,9 +14,9 @@ import { clearStaleLeases } from "./cezarlaunch-lease.mjs";
 import { requireKeyringPackage } from "./cezarlaunch-keyring.mjs";
 import { buildImage } from "../../../cezar-image/src/cezarimage/cezarimage-build.mjs";
 
-const USAGE = "usage: launch.sh start <repo> [--sha <fork-sha>] [--proxy-options <file>] [--grant <secret>]... [--web] [--tailnet] [--embed <host:port>] [--systemone <host:port>]";
+const USAGE = "usage: launch.sh start <repo> [--sha <fork-sha>] [--proxy-options <file>] [--grant <secret>]... [--web] [--tailnet] [--embed <host:port>] [--systemone <host:port>] [--omlx <host:port>]";
 
-const VALUE_FLAGS = { "--sha": "sha", "--proxy-options": "proxyFile", "--embed": "embed", "--systemone": "systemOne" };
+const VALUE_FLAGS = { "--sha": "sha", "--proxy-options": "proxyFile", "--embed": "embed", "--systemone": "systemOne", "--omlx": "omlx" };
 const SWITCH_FLAGS = { "--web": "web", "--tailnet": "tailnet" };
 
 function takeFlags(argv, opts, grants, rest) {
@@ -34,7 +34,7 @@ function takeFlags(argv, opts, grants, rest) {
 
 export function parseStart(argv, env = {}) {
   assert(Array.isArray(argv), `parseStart reads the start command out of ${JSON.stringify(argv)}, and the CLI hands it the words after the subcommand`);
-  const opts = { sha: env.VITO_CEZAR_SHA, proxyFile: env.VITO_PROXY_OPTIONS, web: env.VITO_WEB === "1", tailnet: env.VITO_TAILNET === "1", embed: env.VITO_EMBED, systemOne: env.VITO_SYSTEMONE };
+  const opts = { sha: env.VITO_CEZAR_SHA, proxyFile: env.VITO_PROXY_OPTIONS, web: env.VITO_WEB === "1", tailnet: env.VITO_TAILNET === "1", embed: env.VITO_EMBED, systemOne: env.VITO_SYSTEMONE, omlx: env.VITO_OMLX };
   const grants = (env.VITO_GRANTS ?? "").split(",").filter(Boolean);
   const rest = takeFlags(argv, opts, grants, []);
   if (rest.length !== 1) throw new CezarLaunchError(USAGE);
@@ -43,9 +43,9 @@ export function parseStart(argv, env = {}) {
   return out;
 }
 
-export function routeOptions({ embed, systemOne }) {
+export function routeOptions({ embed, systemOne, omlx }) {
   assert(embed === undefined || typeof embed === "string", `routeOptions forwards the embed route ${JSON.stringify(embed)}, and the caller hands it what --embed named`);
-  const routes = { ...(embed ? { embed } : {}), ...(systemOne ? { systemOne } : {}) };
+  const routes = { ...(embed ? { embed } : {}), ...(systemOne ? { systemOne } : {}), ...(omlx ? { omlx } : {}) };
   const out = Object.keys(routes).length > 0 ? routes : null;
   assert(out === null || Object.keys(out).length > 0, `routeOptions answered ${JSON.stringify(out)}, and the caller merges a route into the proxy options only when there is one to merge`);
   return out;
@@ -116,7 +116,7 @@ export async function startMain({ argv, platform = process.platform, env = proce
   assert(typeof lock === "function", `startMain takes the start lock through ${typeof lock}, and two starts at once would otherwise both build the cockpit`);
   decideMode({ platform, inSandbox: detectSandbox({ env, exists }), requested: "container" });
   const parsed = parseStart(argv, env);
-  const { sha: given, proxyFile, grants, web, tailnet, embed, systemOne } = parsed;
+  const { sha: given, proxyFile, grants, web, tailnet, embed, systemOne, omlx } = parsed;
   const repo = requireRepoDir({ repo: parsed.repo, isDir });
   const tree = forkTree({ env, vitoRoot });
   const sha = given ?? resolveSha({ tree, git });
@@ -131,7 +131,7 @@ export async function startMain({ argv, platform = process.platform, env = proce
     const tag = ensureImage({ docker, sha, tree, build: buildCockpit, log });
     const runId = `r${now()}`;
     const baseOptions = proxyFile ? () => loadProxy({ file: resolve(proxyFile), docker }) : defaultProxyOptions({ docker, dockerAt: buildProxy, log, home, runId, tree, grants, repo, fs, hostRun });
-    const routes = routeOptions({ embed, systemOne });
+    const routes = routeOptions({ embed, systemOne, omlx });
     const proxyOptions = routes ? async () => ({ ...(await baseOptions()), ...routes }) : baseOptions;
     const started = await startCockpit({ repo, sha, tag, home, vitoRoot, docker, git, fs, withProxyCa, proxyOptions, runId, attach, log, web, tailnet });
     assert(started.clone !== undefined, `startMain ran the cockpit out of ${JSON.stringify(started.clone?.dir)}, and the caller reports the clone the cockpit runs on`);

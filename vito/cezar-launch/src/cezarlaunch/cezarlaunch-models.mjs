@@ -14,6 +14,7 @@ export const EXTENSION_DIRS = ["advisor", "subagent"];
 export const STAGED_DIRS = [...EXTENSION_DIRS.map((d) => join("extensions", d)), "agents"];
 const ADVISOR_KEYS = ["advisor", "executor", "advisorFallbackModel"];
 const LEVEL_TAIL = /:(off|minimal|low|medium|high|xhigh|max)$/;
+export const OMLX_COCKPIT_BASE_URL = "http://127.0.0.1:8010/v1";
 
 export const bashRun = (args) => {
   assert(Array.isArray(args), `bashRun runs ${JSON.stringify(args)} under /bin/bash, and every caller hands it the argument list it built for that script`);
@@ -29,11 +30,13 @@ export function providerHost(provider) {
   try { return new URL(baseUrl).hostname; } catch { return null; }
 }
 
-export function requireGrantedHosts({ providers, grants }) {
+export function requireGrantedHosts({ providers, grants, skip = [] }) {
   assert(typeof providers === "object", `requireGrantedHosts checks ${Object.keys(providers ?? {}).length} providers against the grants, and the caller hands it the rendered models.json`);
   assert(Array.isArray(grants), `requireGrantedHosts collects the hosts out of ${JSON.stringify(grants)}, and stageAll hands it the grants the CLI resolved`);
+  assert(Array.isArray(skip), `requireGrantedHosts skips ${JSON.stringify(skip)} providers whose route grants are checked by the proxy`);
   const bound = new Set(grants.flatMap((g) => g.hosts ?? []));
   for (const [name, p] of Object.entries(providers)) {
+    if (skip.includes(name)) continue;
     const host = providerHost(p);
     if (host && !bound.has(host)) {
       throw new CezarLaunchError(`provider '${name}' (host ${host}) has no credential-proxy grant: bind a Cezar secret to ${host} and pass --grant <secret>, or remove '${name}' from ~/.pi/agent/models.json`);
@@ -69,13 +72,26 @@ function readJson(fs, file, label) {
   try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch (err) { throw new CezarLaunchError(`cannot read ${label} (${file}): ${err.message}`); }
 }
 
-function stageAll({ fs, run, vitoRoot, srcDir, stage, grants }) {
+function applyOmlxRoute({ fs, stage, providers, omlx }) {
+  if (!omlx) return;
+  assert(typeof fs?.writeFileSync === "function", `applyOmlxRoute writes the staged models through ${typeof fs?.writeFileSync}, and a missing writer would leave the rendered provider at its host URL`);
+  assert(typeof stage === "string" && stage.length > 0, `applyOmlxRoute stages at ${JSON.stringify(stage)}, and an empty path would write models.json outside the staging directory`);
+  assert(providers && typeof providers === "object", `applyOmlxRoute rewrites the ${typeof providers} providers object, and a missing map would hide the missing oMLX provider`);
+  const provider = providers.omlx;
+  if (!provider) throw new CezarLaunchError(`the oMLX route is enabled but models.json has no omlx provider`);
+  provider.baseUrl = OMLX_COCKPIT_BASE_URL;
+  assert.equal(provider.baseUrl, OMLX_COCKPIT_BASE_URL, `applyOmlxRoute left the oMLX provider at ${provider.baseUrl}, and the cockpit forwarder expects ${OMLX_COCKPIT_BASE_URL}`);
+  fs.writeFileSync(join(stage, "models.json"), `${JSON.stringify({ providers }, null, 2)}\n`);
+}
+
+function stageAll({ fs, run, vitoRoot, srcDir, stage, grants, omlx }) {
   assert(typeof run === "function", `stageAll renders through ${typeof run}, and renderPiAgent hands it the runner that starts the render script`);
   assert(Array.isArray(grants), `stageAll checks the rendered providers against ${JSON.stringify(grants)}, and renderPiAgent hands it the grants the CLI resolved`);
   const res = run([join(vitoRoot, ...RENDER_SCRIPT), join(srcDir, "models.json"), join(stage, "models.json"), PLACEHOLDER]);
   if (res.status !== 0) throw new CezarLaunchError(`models.json render refused (exit ${res.status}):\n${String(res.stderr ?? "").trim()}`);
   const { providers } = readJson(fs, join(stage, "models.json"), "rendered models.json");
-  requireGrantedHosts({ providers, grants });
+  requireGrantedHosts({ providers, grants, skip: omlx ? ["omlx"] : [] });
+  applyOmlxRoute({ fs, stage, providers, omlx });
   const advisorSrc = join(srcDir, "advisor.json");
   if (fs.existsSync(advisorSrc)) {
     const advisor = readJson(fs, advisorSrc, "advisor.json");
@@ -94,7 +110,7 @@ function stageAll({ fs, run, vitoRoot, srcDir, stage, grants }) {
   if (fs.existsSync(join(srcDir, "agents"))) copyTree(join(srcDir, "agents"), join(stage, "agents"));
 }
 
-export function renderPiAgent({ home, vitoRoot, grants = [], web = false, fs = nodeFs, run = bashRun, notice = () => {} }) {
+export function renderPiAgent({ home, vitoRoot, grants = [], web = false, omlx = null, fs = nodeFs, run = bashRun, notice = () => {} }) {
   assert(Array.isArray(grants), `renderPiAgent stages the pi agent for ${JSON.stringify(grants)}, and the CLI hands it the grants it collected from --grant`);
   assert(typeof run === "function", `renderPiAgent renders models.json through ${typeof run}, and the caller hands it the runner that starts the render script`);
   assert(typeof notice === "function", `renderPiAgent reports ${typeof notice} when there is no models.json to render, and the CLI hands it the writer that puts the note on stderr`);
@@ -116,7 +132,7 @@ export function renderPiAgent({ home, vitoRoot, grants = [], web = false, fs = n
   fs.mkdirSync(cockpit, { recursive: true, mode: 0o700 });
   const stage = fs.mkdtempSync(join(cockpit, ".pi-agent-stage-"));
   try {
-    stageAll({ fs, run, vitoRoot, srcDir, stage, grants });
+    stageAll({ fs, run, vitoRoot, srcDir, stage, grants, omlx });
     fs.mkdirSync(at("extensions"), { recursive: true, mode: 0o700 });
     fs.rmSync(at("advisor.json"), { force: true });
     for (const f of STAGED_DIRS) fs.rmSync(at(f), { force: true, recursive: true });

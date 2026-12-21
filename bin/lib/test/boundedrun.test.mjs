@@ -119,7 +119,7 @@ while read -r p; do
   st=\$(${JSON.stringify(PS)} -o stat= -p "\$p" 2>/dev/null)
   st="\${st//[[:space:]]/}"
   case "\$st" in ''|Z*) continue ;; esac
-  cmd=\$(${JSON.stringify(PS)} -o cmd= -p "\$p" 2>/dev/null)
+  cmd=\$(${JSON.stringify(PS)} -o command= -p "\$p" 2>/dev/null)
   case "\$cmd" in *sleep*) leaked=\$((leaked + 1)); kill "\$p" 2>/dev/null ;; esac
 done < ${JSON.stringify(napLog)} 2>/dev/null
 echo "naps=\$naps leaked=\$leaked"`;

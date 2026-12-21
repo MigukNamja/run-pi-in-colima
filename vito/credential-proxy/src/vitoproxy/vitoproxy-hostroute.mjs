@@ -17,7 +17,7 @@ export function parseHostTarget(spec) {
   return n >= 1 && n <= 65535 ? { host, port: n } : null;
 }
 
-export function createHostRoute({ name, path, onlyReason, maxBytes, target, logDir, logFile, idleMs = RELAY_IDLE_MS, upstream = (host, port) => ({ host, port, secure: false }) }) {
+export function createHostRoute({ name, path, onlyReason, maxBytes, target, logDir, logFile, idleMs = RELAY_IDLE_MS, upstream = (host, port) => ({ host, port, secure: false }), injection = null, secret = null }) {
   const { host, port } = target;
   assert(typeof host === "string", `createHostRoute relays to ${typeof host}, and the route's target comes from a parsed host:port`);
   assert(Number.isInteger(maxBytes), `createHostRoute bounds bodies at ${maxBytes} bytes, and a bound that is not a whole number would let a body past the check that compares against it`);
@@ -30,7 +30,7 @@ export function createHostRoute({ name, path, onlyReason, maxBytes, target, logD
     const log = (status, bytes) => {
       assert(Number.isInteger(status), `log files status ${status}, and every entry this route logs carries a 403 or the relay's own status`);
       assert(Number.isInteger(bytes), `log files ${bytes} bytes, and a count that is not whole would misstate what crossed the route`);
-      return record(logRecord({ host, port, method: req.method, status, bytes, secret: null }));
+      return record(logRecord({ host, port, method: req.method, status, bytes, secret }));
     };
     const deny = (reason) => {
       assert(typeof reason === "string", `deny refuses ${typeof reason}, and every path that denies names why the route said no`);
@@ -43,6 +43,6 @@ export function createHostRoute({ name, path, onlyReason, maxBytes, target, logD
     const length = Number(req.headers["content-length"]);
     if (!Number.isInteger(length) || length < 0 || length > maxBytes) return deny(`${name}-route-body-bound`);
     req.headers = stripClientHeaders(req.headers, STRIPPED);
-    relay(req, res, { host, port, secure: false, path, upstream }, { done: log, idleMs });
+    relay(req, res, { host, port, secure: false, path, upstream }, { done: log, idleMs, injection });
   });
 }

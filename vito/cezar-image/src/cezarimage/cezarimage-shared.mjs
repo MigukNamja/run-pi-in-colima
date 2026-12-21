@@ -47,3 +47,7 @@ export const EMBED_LOOPBACK = Object.freeze({ listen: "127.0.0.1", port: 8080 })
 export const SYSTEMONE_FORWARD_ENV = "CEZ_SYSTEMONE_FORWARD";
 
 export const SYSTEMONE_LOOPBACK = Object.freeze({ listen: "127.0.0.1", port: 8009 });
+
+export const OMLX_FORWARD_ENV = "CEZ_OMLX_FORWARD";
+
+export const OMLX_LOOPBACK = Object.freeze({ listen: "127.0.0.1", port: 8010 });
