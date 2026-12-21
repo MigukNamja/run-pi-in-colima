@@ -109,7 +109,7 @@ Every store-dir default — each subcommand's `--store-dir`, and every module ca
 - A hand-edited `providers.json` field that fails `check` (a non-boolean `local`, a malformed `apiKeyEnv`, a non-http(s) or unparseable upstream) refuses the launch naming the file and the field — the hand-edit path above is validated, not trusted.
 - No forwards in the store → the provisioned `main.mts` dies at start before any model traffic.
 - `bootstrap` against a proxy-shaped `models.json` (a provider baseUrl already points at `llmproxy`) → refused with the recovery advice: the real upstreams are unrecoverable from the repo once stage 1 has run — copy the pre-migration baseUrls back from the host pi config or re-paste them into `models.json`, then re-run. `--rederive` is refused from anything but a pre-proxy file — the same proxy-shape check runs with or without the flag.
-- `migrate` over an existing store with a provider declared in `models.json` but absent from the store → refused before any rewrite; add the provider to `providers.json` (upstream, port, apiKeyEnv, local) or delete the store and re-derive.
+- `migrate` over an existing store with a provider declared in `models.json` but absent from the store → the provider is appended with the next free port (the store's highest port + 1) and its key adopted from the env file when it names one; existing providers keep their ports. A missing key for a keyed provider still refuses before any rewrite.
 
 ## Index
 

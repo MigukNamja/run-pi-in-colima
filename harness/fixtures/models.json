@@ -34,6 +34,22 @@
         }
       ]
     },
+    "omlx": {
+      "api": "openai-completions",
+      "apiKey": "no key required",
+      "baseUrl": "http://host.docker.internal:8000/v1",
+      "models": [
+        {
+          "id": "mlx-community/NemoChonk-Nano-95B-A7B-Preview-oQ4e-mtp",
+          "name": "local NemoChonk-Nano-95B (oMLX)",
+          "contextWindow": 131077,
+          "maxTokens": 100000,
+          "input": ["text"],
+          "reasoning": true,
+          "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 }
+        }
+      ]
+    },
     "tensorx": {
       "api": "openai-completions",
       "apiKey": "${TENSORX_API_KEY}",

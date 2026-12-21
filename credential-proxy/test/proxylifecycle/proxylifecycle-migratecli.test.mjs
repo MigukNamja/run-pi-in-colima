@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { migrate } from "../../src/proxylifecycle/proxylifecycle.mjs";
+import { loadKeys, loadStore, migrate } from "../../src/proxylifecycle/proxylifecycle.mjs";
 import { FIXTURE_ENV, FIXTURE_MODELS, MODULE, tempDir, writeEnv, writeModels } from "./proxylifecycle-fixture.mjs";
 
 test("migrate: the CLI reports created, extended, and verified passes apart", () => {
@@ -84,7 +84,7 @@ test("migrate: dry-run touches nothing", () => {
   }
 });
 
-test("migrate: refusals — missing key, literal apiKey, provider absent from existing store", () => {
+test("migrate: refusals — missing key, literal apiKey, and a new provider whose key is missing from env", () => {
   const dir = tempDir("pl-ref-");
   const storeDir = tempDir("pl-store-");
   try {
@@ -102,7 +102,13 @@ test("migrate: refusals — missing key, literal apiKey, provider absent from ex
     const extraModels = JSON.parse(JSON.stringify(FIXTURE_MODELS));
     extraModels.providers.newguy = { baseUrl: "https://new.example/v1", apiKey: "${NEW_API_KEY}" };
     writeFileSync(modelsPath, JSON.stringify(extraModels, null, 2));
-    assert.throws(() => migrate({ modelsPath, envPath: join(dir, ".env"), storeDir }), /exists in models.json but not in the store/);
+    assert.throws(() => migrate({ modelsPath, envPath: join(dir, ".env"), storeDir }), /needs NEW_API_KEY/);
+    writeFileSync(join(dir, ".env"), `${readFileSync(join(dir, ".env"), "utf8")}NEW_API_KEY=***\n`, { mode: 0o600 });
+    const extended = migrate({ modelsPath, envPath: join(dir, ".env"), storeDir });
+    assert.deepEqual(extended.added, ["newguy"]);
+    assert.equal(loadStore(storeDir).providers.newguy.port, 8085);
+    assert.equal(loadKeys(storeDir).NEW_API_KEY, "***");
+    assert.equal(loadStore(storeDir).providers.splash.port, 8083);
   } finally {
     rmSync(dir, { recursive: true, force: true });
     rmSync(storeDir, { recursive: true, force: true });

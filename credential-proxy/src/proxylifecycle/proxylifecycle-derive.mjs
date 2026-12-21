@@ -76,7 +76,7 @@ function providerApiKeyEnv(name, p) {
   return m[1];
 }
 
-function deriveProviderEntry(name, p, port) {
+export function deriveProviderEntry(name, p, port) {
   assert(Number.isInteger(port) && port >= 1024 && port <= 65535, `the derived entry gets a routable port (got ${JSON.stringify(port)}); assignPorts derived it from the provider's position, so re-derive the store if it is out of range`);
   const baseUrl = requireProviderBaseUrl(name, p);
   const host = providerUpstreamHost(name, baseUrl);

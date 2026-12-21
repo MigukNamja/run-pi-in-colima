@@ -2,7 +2,7 @@ import assert from "node:assert";
 import { existsSync, readFileSync, writeFileSync, chmodSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { ProxyConfigError, parseEnvText, resolveStoreDir } from "./proxylifecycle-shared.mjs";
-import { deriveStoreFromModels, proxyModelsDoc, readModelsInputs } from "./proxylifecycle-derive.mjs";
+import { deriveProviderEntry, deriveStoreFromModels, proxyModelsDoc, readModelsInputs } from "./proxylifecycle-derive.mjs";
 import { loadStore, loadKeys, writeStore, writeKeysFile, storeEnvKeyNames } from "./proxylifecycle-store.mjs";
 
 function resolveMigrateInputs(opts) {
@@ -29,17 +29,32 @@ function resolveMigrateInputs(opts) {
   };
 }
 
-function migrateExistingStore({ storeDir, storeFile, modelsDoc, envMap }) {
+function extendStoreWithMissing({ modelsDoc, envMap, envPath, store }) {
+  const missing = Object.keys(modelsDoc.providers ?? {}).filter((name) => !store.providers[name]);
+  if (missing.length === 0) return [];
+  assert(missing.every((name) => modelsDoc.providers[name] && typeof modelsDoc.providers[name] === "object"), `every extended provider name resolves to a provider entry in models.json (missing read ${JSON.stringify(missing)}, models.json declares ${JSON.stringify(Object.keys(modelsDoc.providers ?? {}))})`);
+  const nextPort = Math.max(...Object.values(store.providers).map((e) => e.port)) + 1;
+  assert(Number.isInteger(nextPort) && nextPort >= 1024, `the next free port follows the store's highest listener port (store ports read ${JSON.stringify(Object.values(store.providers).map((e) => e.port))}, next port reads ${nextPort})`);
+  const added = [];
+  missing.forEach((name, i) => {
+    const entry = deriveProviderEntry(name, modelsDoc.providers[name], nextPort + i);
+    if (entry.apiKeyEnv && !envMap[entry.apiKeyEnv]) {
+      throw new ProxyConfigError(`provider '${name}' needs ${entry.apiKeyEnv} in ${envPath} — paste the real key (unquoted) first, then re-run`);
+    }
+    store.providers[name] = entry;
+    added.push(name);
+  });
+  assert(added.length === missing.length && added.every((name) => store.providers[name]), `every missing provider lands in the store (missing read ${JSON.stringify(missing)}, added read ${JSON.stringify(added)})`);
+  return added;
+}
+
+function migrateExistingStore({ storeDir, storeFile, modelsDoc, envMap, envPath }) {
   assert(typeof envMap === "object" && envMap !== null, `the existing-store path maps env names to values (got ${typeof envMap})`);
   const store = loadStore(storeDir);
   const keys = loadKeys(storeDir);
   chmodSync(storeFile, 0o600);
   chmodSync(join(storeDir, "provider-keys.env"), 0o600);
-  for (const name of Object.keys(modelsDoc.providers ?? {})) {
-    if (!store.providers[name]) {
-      throw new ProxyConfigError(`provider '${name}' exists in models.json but not in the store — add it to ${storeFile} (upstream, port, apiKeyEnv, local) and re-run, or delete the store and re-derive`);
-    }
-  }
+  const added = extendStoreWithMissing({ modelsDoc, envMap, envPath, store });
   const updatedKeys = [];
   for (const entry of Object.values(store.providers)) {
     if (!entry.apiKeyEnv) continue;
@@ -54,7 +69,7 @@ function migrateExistingStore({ storeDir, storeFile, modelsDoc, envMap }) {
     updatedKeys.every((k) => keys[k] === envMap[k] && Object.values(store.providers).some((e) => e.apiKeyEnv === k)),
     `every updated key belongs to a provider and carries the env file's value (updated keys read ${JSON.stringify(updatedKeys)}, the store maps ${JSON.stringify(Object.fromEntries(updatedKeys.map((k) => [k, keys[k]])))} and the env file reads ${JSON.stringify(Object.fromEntries(updatedKeys.map((k) => [k, envMap[k]])))})`,
   );
-  return { store, keys, updatedKeys, fresh: false };
+  return { store, keys, updatedKeys, added, fresh: false };
 }
 
 function deriveMigratedStore({ modelsDoc, envMap, envPath, opts }) {
@@ -72,7 +87,7 @@ function deriveMigratedStore({ modelsDoc, envMap, envPath, opts }) {
     Object.keys(keys).every((k) => requiredNames.includes(k)),
     `no key outside the derived providers' apiKeyEnv names reaches the store (the derived store declares ${JSON.stringify(Object.values(store.providers).map((e) => e.apiKeyEnv ?? "keyless"))} and the written keys read ${JSON.stringify(Object.keys(keys))})`,
   );
-  return { store, keys, updatedKeys: [], fresh: true };
+  return { store, keys, updatedKeys: [], added: [], fresh: true };
 }
 
 function isCommentOrBlank(line) {
@@ -105,7 +120,7 @@ function scopedEnvLines(envText, envKeyNames) {
   return lines;
 }
 
-function migratePlan({ storeDir, dryRun, store, envMap, updatedKeys, fresh, proxiedModels, modelsDoc }) {
+function migratePlan({ storeDir, dryRun, store, envMap, updatedKeys, added, fresh, proxiedModels, modelsDoc }) {
   const ports = Object.values(store.providers).map((e) => e.port);
   assert(new Set(ports).size === ports.length, "no two providers in a planned store share a listener port");
   const envKeyNames = storeEnvKeyNames(store);
@@ -114,6 +129,7 @@ function migratePlan({ storeDir, dryRun, store, envMap, updatedKeys, fresh, prox
     fresh,
     dryRun,
     providers: Object.keys(store.providers),
+    added,
     removedEnvKeys: envKeyNames.filter((k) => Boolean(envMap[k])),
     updatedKeys,
     modelsRewritten: JSON.stringify(proxiedModels) !== JSON.stringify(modelsDoc),
@@ -126,10 +142,10 @@ function migratePlan({ storeDir, dryRun, store, envMap, updatedKeys, fresh, prox
   return plan;
 }
 
-function writeMigration({ storeDir, store, keys, updatedKeys, fresh, envPath, modelsPath, proxiedModels, envText, scopedLines }) {
+function writeMigration({ storeDir, store, keys, updatedKeys, added, fresh, envPath, modelsPath, proxiedModels, envText, scopedLines }) {
   assert(typeof envText === "string" && envText.length > 0, `the migration writes over a non-empty env text (got ${typeof envText} of ${typeof envText === "string" ? envText.length : "-"} characters)`);
   assert(Array.isArray(scopedLines), `the migration writes the env file from an array of surviving lines (got ${typeof scopedLines} of ${Array.isArray(scopedLines) ? scopedLines.length : "-"} lines)`);
-  if (fresh) {
+  if (fresh || added.length) {
     writeStore(storeDir, store, keys);
   } else if (updatedKeys.length) {    writeKeysFile(storeDir, keys);
   }
@@ -148,14 +164,14 @@ function writeMigration({ storeDir, store, keys, updatedKeys, fresh, envPath, mo
 
 export function migrate(opts = {}) {
   const ctx = resolveMigrateInputs(opts);
-  const { store, keys, updatedKeys, fresh } = existsSync(ctx.storeFile)
+  const { store, keys, updatedKeys, added, fresh } = existsSync(ctx.storeFile)
     ? migrateExistingStore(ctx)
     : deriveMigratedStore({ ...ctx, opts });
   const proxiedModels = proxyModelsDoc(ctx.modelsDoc, store);
   const scopedLines = scopedEnvLines(ctx.envText, storeEnvKeyNames(store));
-  const plan = migratePlan({ storeDir: ctx.storeDir, dryRun: ctx.dryRun, store, envMap: ctx.envMap, updatedKeys, fresh, proxiedModels, modelsDoc: ctx.modelsDoc });
+  const plan = migratePlan({ storeDir: ctx.storeDir, dryRun: ctx.dryRun, store, envMap: ctx.envMap, updatedKeys, added, fresh, proxiedModels, modelsDoc: ctx.modelsDoc });
   if (ctx.dryRun) return plan;
-  writeMigration({ storeDir: ctx.storeDir, store, keys, updatedKeys, fresh, envPath: ctx.envPath, modelsPath: ctx.modelsPath, proxiedModels, envText: ctx.envText, scopedLines });
+  writeMigration({ storeDir: ctx.storeDir, store, keys, updatedKeys, added, fresh, envPath: ctx.envPath, modelsPath: ctx.modelsPath, proxiedModels, envText: ctx.envText, scopedLines });
   assert(existsSync(ctx.storeFile), `a non-dry-run migrate leaves the provider store on disk (${JSON.stringify(ctx.storeFile)} is missing)`);
   const writtenKeyNames = storeEnvKeyNames(store);
   const scopedAwayWritten = readFileSync(ctx.envPath, "utf8").split("\n").filter((line) => {

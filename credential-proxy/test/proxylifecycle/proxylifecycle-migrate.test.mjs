@@ -67,6 +67,44 @@ test("migrate: the first pass backs up the env it is about to strip", () => {
   }, "backup");
 });
 
+test("migrate: a provider added to models.json extends the store on the next free port — existing providers never move", () => {
+  migrateFixture(({ dir, storeDir, modelsPath, envPath }) => {
+    migrate({ modelsPath, envPath, storeDir });
+    const grown = JSON.parse(readFileSync(modelsPath, "utf8"));
+    grown.providers.omlx = { baseUrl: "http://host.docker.internal:8000/v1", api: "openai-completions", apiKey: KEYLESS_SENTINEL, models: [{ id: "omlx-model" }] };
+    writeFileSync(modelsPath, JSON.stringify(grown, null, 2));
+    const plan = migrate({ modelsPath, envPath, storeDir });
+    assert.equal(plan.fresh, false);
+    assert.deepEqual(plan.added, ["omlx"]);
+    const store = loadStore(storeDir);
+    assert.equal(store.providers.splash.port, 8083, "an added provider never renumbers the store it lands in");
+    assert.equal(store.providers.tensorx.port, 8084);
+    assert.deepEqual(store.providers.omlx, { port: 8085, upstream: "http://host.docker.internal:8000/v1", apiKeyEnv: null, local: true });
+    const rewritten = JSON.parse(readFileSync(modelsPath, "utf8"));
+    assert.equal(rewritten.providers.omlx.baseUrl, "http://llmproxy:8085/v1");
+  }, "extend-provider");
+});
+
+test("migrate: several providers missing from the store land in models.json order on consecutive ports", () => {
+  migrateFixture(({ dir, storeDir, modelsPath, envPath }) => {
+    migrate({ modelsPath, envPath, storeDir });
+    const grown = JSON.parse(readFileSync(modelsPath, "utf8"));
+    grown.providers.zeta = { baseUrl: "https://zeta.example/v1", apiKey: KEYLESS_SENTINEL };
+    grown.providers.alpha = { baseUrl: "https://alpha.example/v1", apiKey: KEYLESS_SENTINEL };
+    writeFileSync(modelsPath, JSON.stringify(grown, null, 2));
+    const dry = migrate({ modelsPath, envPath, storeDir, dryRun: true });
+    assert.deepEqual(dry.added, ["zeta", "alpha"], "the dry-run reports the additions it would make");
+    assert.deepEqual(loadStore(storeDir).providers.omlx ?? null, null, "a dry-run adds nothing to the store");
+    assert.equal(JSON.parse(readFileSync(modelsPath, "utf8")).providers.zeta.baseUrl, "https://zeta.example/v1", "a dry-run leaves models.json untouched");
+    const plan = migrate({ modelsPath, envPath, storeDir });
+    assert.deepEqual(plan.added, ["zeta", "alpha"]);
+    const store = loadStore(storeDir);
+    assert.equal(store.providers.zeta.port, 8085);
+    assert.equal(store.providers.alpha.port, 8086);
+    assert.equal(store.providers.splash.port, 8083);
+  }, "extend-many");
+});
+
 test("migrate: a rotated key re-pasted into .env extends the store — adopted, stripped, backup refreshed", async (t) => {
   migrateFixture(({ dir, storeDir, modelsPath, envPath }) => {
     migrate({ modelsPath, envPath, storeDir });
