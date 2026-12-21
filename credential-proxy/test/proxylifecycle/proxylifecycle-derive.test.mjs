@@ -13,6 +13,15 @@ test("deriveStoreFromModels: env refs, sentinel, local flags, ports", () => {
   assert.equal(deriveStoreFromModels({ providers: { x: { baseUrl: "https://a/v1", apiKey: 42 } } }).providers.x.apiKeyEnv, null, "a non-string apiKey is absent, not an env reference — only strings can name an env var");
 });
 
+test("deriveStoreFromModels: adding omlx renumbers a fresh derivation alphabetically", () => {
+  const doc = JSON.parse(JSON.stringify(FIXTURE_MODELS));
+  doc.providers.omlx = { baseUrl: "http://host.docker.internal:8000/v1", apiKey: KEYLESS_SENTINEL };
+  const store = deriveStoreFromModels(doc);
+  assert.deepEqual(store.providers.omlx, { port: 8083, upstream: "http://host.docker.internal:8000/v1", apiKeyEnv: null, local: true });
+  assert.equal(store.providers.splash.port, 8084);
+  assert.equal(store.providers.tensorx.port, 8085);
+});
+
 test("deriveStoreFromModels: refusals", () => {
   assert.throws(() => deriveStoreFromModels({ providers: { x: { baseUrl: "https://a/v1", apiKey: "sk-literal" } } }), /literal keys must never be copied/);
   assert.throws(() => deriveStoreFromModels({ providers: { x: { apiKey: "${X_API_KEY}" } } }), /has no baseUrl/);
