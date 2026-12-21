@@ -6,6 +6,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 
 import { deadlineFlag, suiteTestTimeoutMs } from "./suite-guard.mjs";
 import { killGroupPid } from "./suite-procgroup.mjs";
+import { soloBudgetMs } from "./suite-timing.mjs";
 import { withoutRepoLocation } from "./suiteclone.mjs";
 
 export const FLAKY_EXIT = 7;
@@ -16,7 +17,6 @@ const BLOCK_END_RE = /^\s*\.\.\.\s*$/;
 const INLINE_FILE_RE = /\S+\.test\.[cm]?js/;
 const BLOCK_SCALAR_RE = /^(\s*)[\w-]+: [|>][-+]?\s*$/;
 const LOOKAHEAD = 40;
-const SOLO_GRACE_MS = 60000;
 
 const locationOf = (lines, i) => {
   assert(Array.isArray(lines) && Number.isInteger(i) && i >= 0, `locationOf scans ${typeof lines} from index ${i}; failingFiles hands it the shard's TAP split on newlines and the index of a "not ok" line, and anything else reads a neighbouring line as this failure's location`);
@@ -77,25 +77,26 @@ export function soloBudgetFits(files, { env = process.env, budgetMs } = {}) {
   assert(Array.isArray(files), `the re-run's budget is spread over ${typeof files} files; the caller hands it the files failingFiles located, and a non-array has no length, so the budget every file shares is NaN`);
   assert(budgetMs === undefined || (Number.isFinite(budgetMs) && budgetMs >= 0), `the re-run's whole-run budget is ${JSON.stringify(budgetMs)}ms; a bound that is not a finite non-negative number reaches setTimeout as NaN and either never fires or fires at once, killing every file's re-run`);
   if (budgetMs === undefined) return true;
-  return files.length === 0 || budgetMs >= suiteTestTimeoutMs(env) + SOLO_GRACE_MS;
+  return files.length === 0 || budgetMs >= soloBudgetMs(suiteTestTimeoutMs(env));
 }
 
 export function soloRerunBudget(files, { env = process.env, budgetMs } = {}) {
   assert(Array.isArray(files), `the re-run budget is spread over ${typeof files} files; the caller hands it the files failingFiles located, and a non-array has no length, so the budget every file shares is NaN`);
   const fits = soloBudgetFits(files, { env, budgetMs });
-  assert(fits, `the caller asked for ${files.length} solo re-runs under a whole-run budget of ${budgetMs}ms, and one re-run alone needs ${suiteTestTimeoutMs(env) + SOLO_GRACE_MS}ms; a budget below that kills the first file before node's own --test-timeout fires, so it comes back a hard failure instead of the named timeout`);
+  assert(fits, `the caller asked for ${files.length} solo re-runs under a whole-run budget of ${budgetMs}ms, and one re-run alone needs ${soloBudgetMs(suiteTestTimeoutMs(env))}ms; a budget below that kills the first file before node's own --test-timeout fires, so it comes back a hard failure instead of the named timeout`);
   const endsAt = budgetMs === undefined ? Infinity : performance.now() + budgetMs;
   assert(Number.isFinite(endsAt) || endsAt === Infinity, `the re-run's deadline is ${endsAt}; a non-finite one makes every later comparison NaN, and the loop would neither re-run nor stop`);
   return { endsAt };
 }
 
 const soloBound = (env, { timeoutMs, budgetMs }) => {
-  assert(Number.isInteger(timeoutMs) && timeoutMs > 0, `soloBound gives the re-run ${timeoutMs + SOLO_GRACE_MS}ms; spawnSync refuses a timeout that is not an unsigned integer with ERR_OUT_OF_RANGE, and that throw lands in the pass that classifies a shard's failures instead of reporting which file was flaky`);
+  assert(Number.isInteger(timeoutMs) && timeoutMs > 0, `soloBound adds the solo grace to a ${JSON.stringify(timeoutMs)}ms timeout; spawnSync refuses a timeout that is not an unsigned integer with ERR_OUT_OF_RANGE, and that throw lands in the pass that classifies a shard's failures instead of reporting which file was flaky`);
+  const bound = soloBudgetMs(timeoutMs);
   assert(budgetMs === undefined || (Number.isFinite(budgetMs) && budgetMs > 0), `the re-run's bound is ${JSON.stringify(budgetMs)}ms; a bound that is not a finite positive number reaches spawnSync as NaN, which reads as no bound at all, and a re-run of a stalling file then outlives the deadline that asked for it`);
   if (budgetMs === undefined) {
-    assert(timeoutMs + SOLO_GRACE_MS > suiteTestTimeoutMs(env), `soloBound kills the child at ${timeoutMs + SOLO_GRACE_MS}ms but hands it a --test-timeout of ${suiteTestTimeoutMs(env)}ms: node's own deadline has to fire first, or a solo rerun that is merely slow is killed by the bound and comes back as a hard failure instead of the named timeout that says which file was slow`);
+    assert(bound > suiteTestTimeoutMs(env), `soloBound kills the child at ${bound}ms but hands it a --test-timeout of ${suiteTestTimeoutMs(env)}ms: node's own deadline has to fire first, or a solo rerun that is merely slow is killed by the bound and comes back as a hard failure instead of the named timeout that says which file was slow`);
   }
-  return budgetMs === undefined ? timeoutMs + SOLO_GRACE_MS : Math.min(timeoutMs + SOLO_GRACE_MS, budgetMs);
+  return budgetMs === undefined ? bound : Math.min(bound, budgetMs);
 };
 
 export const runSolo = (file, { env = process.env, timeoutMs = suiteTestTimeoutMs(env), budgetMs } = {}) => {
@@ -157,7 +158,7 @@ export function soloRerun(files, { env = process.env, ledger = flakyLedger(env),
       continue;
     }
     write(`${label}: re-running ${file} alone (#1415)`);
-    const code = run(file, { env, budgetMs: Math.min(left, suiteTestTimeoutMs(env) + SOLO_GRACE_MS) });
+    const code = run(file, { env, budgetMs: Math.min(left, soloBudgetMs(suiteTestTimeoutMs(env))) });
     if (code !== 0) {
       real.push(file);
       continue;

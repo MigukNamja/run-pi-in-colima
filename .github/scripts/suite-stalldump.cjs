@@ -3,11 +3,9 @@ const { strict: assert } = require("node:assert");
 const { appendFileSync, readFileSync, readdirSync } = require("node:fs");
 const { join, relative } = require("node:path");
 const { argvShown } = require("./suite-stalldump-argv.cjs");
+const { DEFAULT_TEST_TIMEOUT_MS, stallPointMs } = require("./suite-timing.cjs");
 
 const USER_HZ = 100;
-const DEFAULT_TIMEOUT_MS = 300000;
-const STALL_NUMERATOR = 5;
-const STALL_DENOMINATOR = 6;
 const ARGV_CHARS = 200;
 const START_FIELD = 19;
 const PROC_ROOT = "/proc";
@@ -18,24 +16,17 @@ const NO_RESOURCES = "n/a";
 const NO_CHILDREN = "  (no child processes)";
 const entry = process.argv[1] || "";
 
-const stallOf = (deadline) => {
-  assert(Number.isInteger(deadline) && deadline > 0, `the ${deadline}ms deadline has no 5/6 point; the stall threshold works from a positive whole deadline`);
-  const ms = Math.round((deadline * STALL_NUMERATOR) / STALL_DENOMINATOR);
-  assert(ms <= deadline, `a ${deadline}ms deadline stalls at ${ms}ms; the 5/6 point must land at or before the deadline, or the dump fires after the kill`);
-  return ms;
-};
-
 const deadlineMs = () => {
   const raw = Number(process.env.SUITE_TEST_TIMEOUT_MS);
-  const ms = Number.isInteger(raw) && raw > 0 ? raw : DEFAULT_TIMEOUT_MS;
+  const ms = Number.isInteger(raw) && raw > 0 ? raw : DEFAULT_TEST_TIMEOUT_MS;
   assert(Number.isInteger(ms) && ms > 0, `the suite deadline resolved to ${ms}ms from SUITE_TEST_TIMEOUT_MS=${JSON.stringify(process.env.SUITE_TEST_TIMEOUT_MS)}; the deadline handed to node's --test-timeout is a positive whole number of milliseconds`);
-  assert(ms === raw || ms === DEFAULT_TIMEOUT_MS, `the suite deadline resolved to ${ms}ms, which is neither what SUITE_TEST_TIMEOUT_MS set nor the ${DEFAULT_TIMEOUT_MS}ms default`);
+  assert(ms === raw || ms === DEFAULT_TEST_TIMEOUT_MS, `the suite deadline resolved to ${ms}ms, which is neither what SUITE_TEST_TIMEOUT_MS set nor the ${DEFAULT_TEST_TIMEOUT_MS}ms default`);
   return ms;
 };
 
 const stallMs = () => {
   const deadline = deadlineMs();
-  const point = stallOf(deadline);
+  const point = stallPointMs(deadline);
   const raw = Number(process.env.SUITE_STALLDUMP_MS);
   const ms = Number.isFinite(raw) && raw > 0 ? raw : point;
   assert(Number.isFinite(ms) && ms > 0, `the stall threshold resolved to ${ms}ms from SUITE_STALLDUMP_MS=${JSON.stringify(process.env.SUITE_STALLDUMP_MS)}; the dump must fire before the deadline kills the run`);
