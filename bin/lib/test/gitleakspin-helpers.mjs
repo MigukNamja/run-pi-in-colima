@@ -20,7 +20,7 @@ const CACHE_REL = join(".sandcastle", ".gitleaks-release-check");
 const FIXED_EPOCH = 1700000000;
 const now = () => String(Math.floor(Date.now() / 1000));
 const noticeLine = (pinned, latest) =>
-  `gitleaks: pinned v${pinned}, latest ${latest} — bump bin/lib/gitleakspin.sh, then re-run bin/init-repo.sh`;
+  `gitleaks: pinned v${pinned}, latest ${latest} — bump every pin site guards/gitleakspinparity.test.mjs checks (bin/lib/gitleakspin.sh, bin/lib/image/imagebuild.sh, bin/lib/slice/tpl/Dockerfile.afk.tpl, bin/lib/slice/tpl/gitleaks.tpl, .githooks/pre-commit, harness/fixtures/templates/Dockerfile.afk.golden, harness/fixtures/templates/Dockerfile.golden) — or await the single-owner refactor #2258`;
 
 function resolveCmd(name) {
   for (const d of (process.env.PATH || "").split(":")) {

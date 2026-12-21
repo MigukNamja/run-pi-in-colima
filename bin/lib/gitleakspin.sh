@@ -79,7 +79,7 @@ gitleakspin_notice() {
   if [[ "$latest" = "v$GITLEAKS_VERSION" ]]; then
     return 0
   fi
-  printf '%s\n' "gitleaks: pinned v$GITLEAKS_VERSION, latest $latest — bump bin/lib/gitleakspin.sh, then re-run bin/init-repo.sh"
+  printf '%s\n' "gitleaks: pinned v$GITLEAKS_VERSION, latest $latest — bump every pin site guards/gitleakspinparity.test.mjs checks (bin/lib/gitleakspin.sh, bin/lib/image/imagebuild.sh, bin/lib/slice/tpl/Dockerfile.afk.tpl, bin/lib/slice/tpl/gitleaks.tpl, .githooks/pre-commit, harness/fixtures/templates/Dockerfile.afk.golden, harness/fixtures/templates/Dockerfile.golden) — or await the single-owner refactor #2258"
   return 0
 }
 
