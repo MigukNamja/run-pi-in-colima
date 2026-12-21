@@ -52,3 +52,28 @@ test("#498 no cache at all: notice is silent; the first refresh runs and its not
     h.cleanup();
   }
 });
+
+test("#2257 the stale notice names every production pin site the parity guard checks, and the single-owner follow-up", () => {
+  const h = moduleHarness({ stubs: [["curl", CURL_STUB], ["gh", GH_STUB]] });
+  try {
+    seedReleaseCache(join(h.dir, CACHE_REL), now(), "v8.31.0");
+    const r = h.run("gitleakspin_notice");
+    assert.equal(r.status, 0, r.stderr);
+    for (const site of [
+      "bin/lib/gitleakspin.sh",
+      "bin/lib/image/imagebuild.sh",
+      "bin/lib/slice/tpl/Dockerfile.afk.tpl",
+      "bin/lib/slice/tpl/gitleaks.tpl",
+      ".githooks/pre-commit",
+      "harness/fixtures/templates/Dockerfile.afk.golden",
+      "harness/fixtures/templates/Dockerfile.golden",
+    ]) {
+      assert.ok(r.stdout.includes(site), `the notice must name ${site}: ${r.stdout}`);
+    }
+    assert.ok(r.stdout.includes("guards/gitleakspinparity.test.mjs"), "the notice must point at the guard that keeps the set drift-free");
+    assert.ok(r.stdout.includes("#2258"), "the notice must point at the single-owner follow-up instead of implying a one-file bump is complete");
+    assert.doesNotMatch(r.stdout, /then re-run bin\/init-repo\.sh/, "a one-file bump followed by init-repo.sh is exactly the incomplete remedy #2257 retires");
+  } finally {
+    h.cleanup();
+  }
+});
