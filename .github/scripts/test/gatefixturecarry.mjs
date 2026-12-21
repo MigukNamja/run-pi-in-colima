@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { cpTree } from "../../../harness/lib/cptree.mjs";
 
 const ROOT = join(import.meta.dirname, "..", "..", "..");
-export const GATE_SCRIPTS = ["domains.mjs", "suite-guard.mjs", "suite-childenv.mjs", "suite-owner.mjs", "suite-stalldump.cjs", "suite-stalldump-darwin.cjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "suite-telemetry.mjs", "deps-satisfied.mjs", "assertions-gate.mjs", "paddinggate.mjs", "docscopegate.mjs", "guarddeletiongate.mjs", "zanityledger.mjs", "gateverdict.mjs", "agentsbudgetgate.mjs", "gateexec.mjs", "zanitymodel.mjs", "suite-stalldump-argv.cjs", "agents-budget.json", "assertions-vetted.json", "assertions-allowlist.json", "suite-tmpdir.mjs", "suiteclone.mjs", "suite-solo.mjs", "suite-slots.mjs", "suite-procgroup.mjs"];
+export const GATE_SCRIPTS = ["domains.mjs", "suite-guard.mjs", "suite-childenv.mjs", "suite-owner.mjs", "suite-stalldump.cjs", "suite-stalldump-darwin.cjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "suite-telemetry.mjs", "deps-satisfied.mjs", "assertions-gate.mjs", "paddinggate.mjs", "docscopegate.mjs", "guarddeletiongate.mjs", "zanityledger.mjs", "gateverdict.mjs", "agentsbudgetgate.mjs", "gateexec.mjs", "zanitymodel.mjs", "suite-stalldump-argv.cjs", "agents-budget.json", "assertions-vetted.json", "assertions-allowlist.json", "suite-tmpdir.mjs", "suiteclone.mjs", "suite-solo.mjs", "suite-slots.mjs", "suite-procgroup.mjs", "suite-timing.cjs", "suite-timing.mjs"];
 export const GATE_LIBS = ["assertionslib", "domainslib", "paddinglib", "verifylocallib"];
 export const GATE_TREES = ["comment-gate/src/nocomments"];
 

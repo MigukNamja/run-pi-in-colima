@@ -5,7 +5,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { cleanFixtureEnv } from "../suiteclone.mjs";
-import { failingFiles, soloRerun, flakyRecord, FLAKY_EXIT } from "../suite-solo.mjs";
+import { failingFiles, runSolo, soloRerun, flakyRecord, FLAKY_EXIT } from "../suite-solo.mjs";
 import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
@@ -108,6 +108,17 @@ test("soloRerun keeps a solo failure as a failure and records a ledger line only
     assert.equal(entry.test, "flaky.test.mjs");
     assert.ok(written.some((l) => l.includes("flaky: flaky.test.mjs")));
     assert.ok(!written.some((l) => l.includes("flaky: bad.test.mjs")));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("runSolo re-runs a passing file alone and returns 0 under the owner's bound", () => {
+  const dir = mkdtempSync(join(tmpdir(), "solo-run-"));
+  try {
+    const file = join(dir, "quick.test.mjs");
+    writeFileSync(file, "import { test } from \"node:test\";\ntest(\"quick\", () => {});\n");
+    assert.equal(runSolo(file, { env: { ...cleanFixtureEnv(), SUITE_TEST_TIMEOUT_MS: "60000" } }), 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

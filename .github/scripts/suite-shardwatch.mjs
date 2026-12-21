@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { CLOCK_TICKS_PER_SEC, readProcs, testFilesIn, treeCpuTicks, treeMembers } from "./domainslib/procsample.mjs";
+import { DEFAULT_CEILING_MS, DEFAULT_PROGRESS_WINDOW_MS } from "./suite-timing.mjs";
 
-export const DEFAULT_PROGRESS_WINDOW_MS = 360000;
-export const DEFAULT_CEILING_MS = 3600000;
+export { DEFAULT_CEILING_MS, DEFAULT_PROGRESS_WINDOW_MS };
 
 const positiveMs = (raw, fallback) => {
   assert(Number.isFinite(fallback) && fallback > 0, `positiveMs falls back to ${fallback} when ${JSON.stringify(raw)} is not a positive whole number; the fallback is the limit the suite runs under by default, and one that is not a positive number arms a timer that fires before the first test starts`);

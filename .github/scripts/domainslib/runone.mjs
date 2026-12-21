@@ -7,13 +7,16 @@ import { renderSuiteCommand } from "../suite-guard.mjs";
 import { superviseSuiteChild } from "./child.mjs";
 import { hostPrint } from "./hostprint.mjs";
 import { openSuiteLog } from "./suitelog.mjs";
+import {
+  DEFAULT_DOMAIN_DRAIN_SECS,
+  DEFAULT_DOMAIN_TIMEOUT_SECS,
+  DEFAULT_HARD_CEILING_SECS,
+  DEFAULT_PROGRESS_WINDOW_SECS,
+} from "../suite-timing.mjs";
 
 const VERDICT = join(import.meta.dirname, "..", "suite-log-verdict.sh");
 
-const DEFAULT_DOMAIN_TIMEOUT_SECS = 900;
-const DEFAULT_DOMAIN_DRAIN_SECS = 10;
-export const DEFAULT_PROGRESS_WINDOW_SECS = 360;
-const DEFAULT_HARD_CEILING_SECS = 3600;
+export { DEFAULT_PROGRESS_WINDOW_SECS };
 
 function positiveSecs(env, key, fallback) {
   const raw = Number(env?.[key]);
