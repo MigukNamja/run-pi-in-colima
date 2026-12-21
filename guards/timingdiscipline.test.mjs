@@ -17,11 +17,9 @@ const ELAPSED = [
 const ALLOWED = {
   ".github/scripts/test/domainprogress.test.mjs": 1,
   ".github/scripts/test/noorphans.test.mjs": 9,
-  ".github/scripts/test/procsample-linux.test.mjs": 1,
   ".github/scripts/test/suiteheartbeat.test.mjs": 5,
   ".github/scripts/test/suitetelemetry.test.mjs": 1,
   ".github/scripts/test/verifylocal-lane.test.mjs": 3,
-  ".github/scripts/test/zanitysem-group.test.mjs": 1,
   ".github/scripts/test/zanitysem.test.mjs": 1,
   "afk-run/test/afkqueue/afkqueue-baselineunknown.test.mjs": 1,
   "afk-run/test/afkqueue/afkqueue-probeunknown.test.mjs": 1,
