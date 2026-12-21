@@ -119,3 +119,12 @@ test("the decision-model forward is opt-in too, and listens on loopback 8009", a
   assert.deepEqual(seen, { listen: "127.0.0.1", port: 8009, target: { host: "vitoproxy", port: 8446 } });
   assert.throws(() => forwardTarget({ CEZ_SYSTEMONE_FORWARD: "vitoproxy" }, "CEZ_SYSTEMONE_FORWARD"), /CEZ_SYSTEMONE_FORWARD must be host:port/);
 });
+
+test("the oMLX forward is opt-in too, and listens on loopback 8010", async () => {
+  const { startOmlxForward, forwardTarget } = await import("../../src/cezarimage/cezarimage-forward.mjs");
+  assert.equal(startOmlxForward({ env: {}, forward: () => assert.fail("must not start") }), null);
+  let seen;
+  startOmlxForward({ env: { CEZ_OMLX_FORWARD: "vitoproxy:8447" }, forward: (o) => { seen = o; return Promise.resolve(); } });
+  assert.deepEqual(seen, { listen: "127.0.0.1", port: 8010, target: { host: "vitoproxy", port: 8447 } });
+  assert.throws(() => forwardTarget({ CEZ_OMLX_FORWARD: "vitoproxy" }, "CEZ_OMLX_FORWARD"), /CEZ_OMLX_FORWARD must be host:port/);
+});

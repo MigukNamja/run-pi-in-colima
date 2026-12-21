@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { startEmbedForward, startForwarder as realForwarder, startSystemOneForward } from "./cezarimage-forward.mjs";
+import { startEmbedForward, startForwarder as realForwarder, startOmlxForward, startSystemOneForward } from "./cezarimage-forward.mjs";
 import { COCKPIT_ENTRY, COCKPIT_FLAGS, CezarImageError, EXPORT_ENV, HOSTED_MARKER_ENV, KEY_ENV_PATTERN, REFUSED_ENV } from "./cezarimage-shared.mjs";
 
 export function checkEnv({ env }) {
@@ -16,7 +16,7 @@ export function checkEnv({ env }) {
   return env[EXPORT_ENV];
 }
 
-export function startImageCockpit({ argv, env, launch = spawn, forward = realForwarder, embedForward = startEmbedForward, systemOneForward = startSystemOneForward }) {
+export function startImageCockpit({ argv, env, launch = spawn, forward = realForwarder, embedForward = startEmbedForward, systemOneForward = startSystemOneForward, omlxForward = startOmlxForward }) {
   assert(Array.isArray(argv), `startImageCockpit forwards ${typeof argv} to cockpit serve, and the entry hands it the process.argv slice build.sh collected`);
   assert(typeof launch === "function", `startImageCockpit spawns ${typeof launch}, and the entry hands it child_process.spawn unless a test substitutes a fake`);
   checkEnv({ env });
@@ -24,13 +24,14 @@ export function startImageCockpit({ argv, env, launch = spawn, forward = realFor
   const forwarding = forward();
   const embedForwarding = embedForward({ env });
   const systemOneForwarding = systemOneForward({ env });
+  const omlxForwarding = omlxForward({ env });
   const child = launch("node", [COCKPIT_ENTRY, "serve", ...argv, ...COCKPIT_FLAGS], { stdio: "inherit", env: env[HOSTED_MARKER_ENV] === "1" ? env : rest });
-  return { child, forwarding, embedForwarding, systemOneForwarding };
+  return { child, forwarding, embedForwarding, systemOneForwarding, omlxForwarding };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   try {
-    const { child, forwarding, embedForwarding, systemOneForwarding } = startImageCockpit({ argv: process.argv.slice(2), env: process.env });
+    const { child, forwarding, embedForwarding, systemOneForwarding, omlxForwarding } = startImageCockpit({ argv: process.argv.slice(2), env: process.env });
     forwarding.catch((err) => {
       process.stderr.write(`forwarder failed: ${err.message}\n`);
       child.kill();
@@ -38,6 +39,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     });
     embedForwarding?.catch((err) => process.stderr.write(`embeddings forwarder unavailable: ${err.message}\n`));
     systemOneForwarding?.catch((err) => process.stderr.write(`system one forwarder unavailable: ${err.message}\n`));
+    omlxForwarding?.catch((err) => process.stderr.write(`oMLX forwarder unavailable: ${err.message}\n`));
     child.on("exit", (code) => process.exit(code ?? 1));
   } catch (err) {
     if (!(err instanceof CezarImageError)) throw err;

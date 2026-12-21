@@ -77,3 +77,14 @@ test("the decision-model forward starts only when the launcher handed it a targe
   assert.equal(seen.at(-1), "vitoproxy:8446");
   await withTarget.systemOneForwarding;
 });
+
+test("the oMLX forward starts only when the launcher handed it a target", async () => {
+  const seen = [];
+  const omlxForward = (o) => { seen.push(o.env["CEZ_OMLX_FORWARD"] ?? null); return Promise.resolve(); };
+  const { omlxForwarding } = startImageCockpit({ argv: [], env: base, launch: () => ({ id: "c" }), forward: idle, omlxForward });
+  assert.deepEqual(seen, [null]);
+  assert.ok(omlxForwarding);
+  const withTarget = startImageCockpit({ argv: [], env: { ...base, CEZ_OMLX_FORWARD: "vitoproxy:8447" }, launch: () => ({ id: "c" }), forward: idle, omlxForward });
+  assert.equal(seen.at(-1), "vitoproxy:8447");
+  await withTarget.omlxForwarding;
+});

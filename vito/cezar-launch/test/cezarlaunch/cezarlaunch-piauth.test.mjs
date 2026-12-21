@@ -54,7 +54,7 @@ test("a basic grant on both GitHub hosts is not enough: no config, and a notice 
   assert.match(notes[0], /api\.github\.com/);
 });
 
-test("greenpt and tensorx grants each become a placeholder-only provider entry", () => {
-  const auth = piAuthJson([{ name: "GREENPT_API_KEY" }, { name: "TENSORX_API_KEY" }]);
-  assert.deepEqual(auth, { greenpt: { type: "api_key", key: "placeholder" }, tensorx: { type: "api_key", key: "placeholder" } });
+test("greenpt, tensorx and oMLX grants each become a placeholder-only provider entry", () => {
+  const auth = piAuthJson([{ name: "GREENPT_API_KEY" }, { name: "TENSORX_API_KEY" }, { name: "OMLX_API_KEY" }]);
+  assert.deepEqual(auth, { greenpt: { type: "api_key", key: "placeholder" }, tensorx: { type: "api_key", key: "placeholder" }, omlx: { type: "api_key", key: "placeholder" } });
 });
