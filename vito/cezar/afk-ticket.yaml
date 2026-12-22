@@ -58,6 +58,7 @@ nodes:
   - id: implement
     name: Explore and implement
     type: agent
+    model: splash/unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M:high
     prompt: |
       {{task}}
 
@@ -119,6 +120,7 @@ nodes:
   - id: review
     name: code-review skill (advisor, not a gate)
     type: agent
+    model: splash/unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M:high
     skill: code-review
     session: { continue: implement }
     prompt: |
@@ -214,6 +216,7 @@ nodes:
   - id: fix
     name: Repair session
     type: agent
+    model: splash/unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M:high
     session: { continue: implement }
     verdicts: [complete, continue]
     prompt: |
