@@ -354,7 +354,7 @@
         "loc_per_fn": 16
       },
       "wiring": {
-        "loc_per_fn": 30
+        "loc_per_fn": 32
       },
       "worktree-rm": {
         "loc": 13

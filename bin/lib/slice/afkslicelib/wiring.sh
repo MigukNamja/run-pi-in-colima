@@ -15,7 +15,7 @@ noforwards	if (!Object.keys(AFK_FORWARDS).length) {
 plan	const AFK_PLAN = planEnv({
 proxy	const PROXY = await startProxyLifecycle(process.env.AFK_INTERNAL_NETWORK === "0" ? {} : { internalNetwork: true, egressProbe: { image: "@IMAGE@", log: console.log } });
 vmlog	const VMGUARD_LOG = join(import.meta.dirname, "logs", "vmguard.log");
-vmopen	const vmGuard = startVmGuard({
+vmopen	  vmGuard = startVmGuard({
 vmnet	  network: PROXY.network,
 vmpath	  logPath: VMGUARD_LOG,
 snapshot	const AFK_AMBIENT_SNAPSHOT = { ...process.env };
@@ -27,8 +27,8 @@ maxiter	  maxIterations: 10,
 ghtoken	  ghToken: AFK_GH_TOKEN,
 env	  env: AFK_PLAN.forwarded,
 gates	  gates: { suiteGate: null, shapeGate: null, deepGate: null, deepDefaults: null, baselineGate: null, probeGate: null, probeSandbox: null, gateStaging: null },
-vmstop	  vmGuard.stop();
-teardown	  await PROXY.teardown();
+vmstop	      vmGuard?.stop();
+teardown	      await PROXY.teardown();
 exit	process.exit(queueResult.exitCode);
 AFK_MAIN_LITERALS_EOF
 }
@@ -113,18 +113,23 @@ afkslice_write_wiring_awk_queue_open() {
   print "});"
   print L("proxy")
   print L("vmlog")
-  print L("vmopen")
-  print L("vmnet")
-  print L("vmpath")
-  print "  warn: (line: string) => console.error(`WARNING: ${line}`),"
-  print "});"
+  print "let vmGuard;"
   print L("snapshot")
   print L("todelete")
   print "let queueResult;"
+  print "let failed = false;"
+  print "let failure;"
+  print "let cleanupFailed = false;"
+  print "let cleanupError;"
   print "try {"
   no = split(outbox_rel, ob, "/")
   mkargs = ""
   for (oi = 1; oi <= no; oi++) mkargs = mkargs (oi > 1 ? ", " : "") "\"" ob[oi] "\""
+  print L("vmopen")
+  print L("vmnet")
+  print L("vmpath")
+  print "  warn: (line: string) => console.error(`WARNING: ${line}`),"
+  print "  });"
   print L("mkdir")
   print L("queue")
   print "  repoRoot: resolve(import.meta.dirname, \"..\"),"
@@ -158,13 +163,27 @@ inrun && /^\}\);$/ {
   print L("env")
   print L("gates")
   print "  });"
+  print "} catch (err) {"
+  print "  failed = true;"
+  print "  failure = err;"
   print "} finally {"
+  print "  try {"
+  print "    try {"
   print L("vmstop")
+  print "    } finally {"
   print L("teardown")
+  print "    }"
+  print "  } catch (err) {"
+  print "    cleanupFailed = true;"
+  print "    cleanupError = err;"
+  print "  }"
   print "  for (const name of AFK_PLAN.toDelete) {"
   print "    if (AFK_AMBIENT_SNAPSHOT[name] !== undefined) process.env[name] = AFK_AMBIENT_SNAPSHOT[name];"
   print "  }"
+  print "  if (failed && cleanupFailed) console.error(`WARNING: proxy lifecycle cleanup failed after the run: ${cleanupError}`);"
   print "}"
+  print "if (failed) throw failure;"
+  print "if (cleanupFailed) throw cleanupError;"
   print L("exit")
   inrun=0
   close_done=1

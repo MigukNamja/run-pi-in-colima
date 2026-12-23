@@ -32,7 +32,7 @@ export async function startProxyLifecycle(o) {
   const t = globalThis.__t;
   t.calls.push("startProxyLifecycle");
   t.lifecycleOpts = o;
-  return { ...t.lifecycle, network: "net-x", teardown: async () => { t.calls.push("teardown"); t.envAtTeardown = { ...process.env }; } };
+  return { ...t.lifecycle, network: "net-x", teardown: async () => { t.calls.push("teardown"); t.envAtTeardown = { ...process.env }; if (t.teardownThrows) throw new Error("teardown failed"); } };
 }`);
   put("forwards.mjs", `export async function loadForwards() { globalThis.__t.calls.push("loadForwards"); return globalThis.__t.forwards; }
 export function planEnv(a) { globalThis.__t.calls.push("planEnv"); return globalThis.__t.plan; }`);
@@ -40,7 +40,8 @@ export function planEnv(a) { globalThis.__t.calls.push("planEnv"); return global
   const t = globalThis.__t;
   t.calls.push("startVmGuard");
   t.vmOpts = o;
-  return { stop() { t.calls.push("vmGuard.stop"); } };
+  if (t.startThrows) throw new Error("vmguard start failed");
+  return { stop() { t.calls.push("vmGuard.stop"); if (t.stopThrows) throw new Error("vmguard stop failed"); } };
 }`);
   const map = {
     "@ai-hero/sandcastle": "node_modules/@ai-hero/sandcastle/index.mjs",
@@ -163,6 +164,53 @@ test("interactive throwing still stops the guard, tears down, restores env, in o
   });
   assert.deepEqual(globalThis.__t.calls.slice(-3), ["interactive", "vmGuard.stop", "teardown"]);
   assert.equal(globalThis.__t.envAfter.DEL_ME, "ambient");
+});
+
+test("#2268: a vmGuard start failure still tears the proxy down and restores env", { skip }, async () => {
+  process.env.DEL_ME = "ambient";
+  globalThis.__t.plan.toDelete = ["DEL_ME"];
+  globalThis.__t.startThrows = true;
+  await quiet(async () => {
+    await assert.rejects(run({ onDone: () => { globalThis.__t.envAfter = { ...process.env }; } }), /vmguard start failed/);
+  });
+  const t = globalThis.__t;
+  assert.deepEqual(t.calls.slice(-2), ["startVmGuard", "teardown"]);
+  assert.ok(!t.calls.includes("interactive"), "a failed guard start must not boot the session");
+  assert.equal(t.envAfter.DEL_ME, "ambient");
+});
+
+test("#2268: a vmGuard stop failure still tears down, restores env, and surfaces the stop error", { skip }, async () => {
+  process.env.DEL_ME = "ambient";
+  globalThis.__t.plan.toDelete = ["DEL_ME"];
+  globalThis.__t.stopThrows = true;
+  await quiet(async () => {
+    await assert.rejects(run({ onDone: () => { globalThis.__t.envAfter = { ...process.env }; } }), /vmguard stop failed/);
+  });
+  const t = globalThis.__t;
+  assert.deepEqual(t.calls.slice(-3), ["interactive", "vmGuard.stop", "teardown"]);
+  assert.equal(t.envAtTeardown.DEL_ME, undefined);
+  assert.equal(t.envAfter.DEL_ME, "ambient");
+});
+
+test("#2268: a teardown rejection surfaces when the session completed, after env restore", { skip }, async () => {
+  process.env.DEL_ME = "ambient";
+  globalThis.__t.plan.toDelete = ["DEL_ME"];
+  globalThis.__t.teardownThrows = true;
+  await quiet(async () => {
+    await assert.rejects(run({ onDone: () => { globalThis.__t.envAfter = { ...process.env }; } }), /teardown failed/);
+  });
+  assert.equal(globalThis.__t.envAfter.DEL_ME, "ambient");
+  assert.deepEqual(globalThis.__t.calls.slice(-2), ["vmGuard.stop", "teardown"]);
+});
+
+test("#2268: a teardown rejection never replaces the original session error", { skip }, async () => {
+  globalThis.__t.interactiveThrows = true;
+  globalThis.__t.teardownThrows = true;
+  await quiet(async (lines) => {
+    await assert.rejects(run(), /boom/);
+    assert.match(lines.join("\n"), /cleanup failed/);
+  });
+  assert.deepEqual(globalThis.__t.calls.slice(-3), ["interactive", "vmGuard.stop", "teardown"]);
 });
 
 test("empty initialPrompt passes no prompt key", { skip }, async () => {

@@ -1,8 +1,9 @@
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
-
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { IMAGE, KEYS, ROOT, makeAfksliceRepo, runAfkslicePhase, readBucket } from "../../../harness/lib/afkslicefixture.mjs";
 import { EXPECTED_MAIN } from "../../../harness/lib/afkslicemain.mjs";
 import { QUEUE_GATES } from "../../../afk-run/src/afkq/afkq-constants.mjs";
@@ -149,5 +150,116 @@ test("#127: every shipped AFK module lands as the installer clone's bytes", () =
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
+});
+
+const LIFECYCLE_SKIP = process.features.typescript === "strip" ? false : "node has no native type stripping";
+
+const GENERATED_MAIN = (() => {
+  const repo = makeAfksliceRepo();
+  try {
+    const { r } = runAfkslicePhase(repo);
+    assert.equal(r.status, 0, r.stderr);
+    return readFileSync(join(repo, ".sandcastle", "main.mts"), "utf8");
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+})();
+
+const LIFECYCLE_STUBS = {
+  "afklock.mjs": `export async function startupGuard() { globalThis.__a.calls.push("startupGuard"); }`,
+  "afkqueue.mjs": `export async function runQueue() { const t = globalThis.__a; t.calls.push("runQueue"); t.envDuring = { ...process.env }; if (t.queueThrows) throw new Error("queue failed"); return { exitCode: t.exitCode ?? 0 }; }`,
+  "humanonlymounts.mjs": `export function humanOnlySandbox(o) { return { sandbox: o }; }`,
+  "forwards.mjs": `export async function loadForwards() { globalThis.__a.calls.push("loadForwards"); return globalThis.__a.forwards; }\nexport function planEnv() { globalThis.__a.calls.push("planEnv"); return globalThis.__a.plan; }`,
+  "vmguard.mjs": `export function startVmGuard() { const t = globalThis.__a; t.calls.push("startVmGuard"); if (t.startThrows) throw new Error("vmguard start failed"); return { stop() { t.calls.push("vmguard-stop"); if (t.stopThrows) throw new Error("vmguard stop failed"); } }; }`,
+  "proxylifecycle/proxylifecycle.mjs": `export const DEFAULT_STORE_DIR = "/nonexistent-store";\nexport async function startProxyLifecycle() { const t = globalThis.__a; t.calls.push("proxy-start"); for (const r of ["network", "config", "sidecar"]) t.resources.add(r); return { network: "net-x", teardown: async () => { t.calls.push("proxy-teardown"); t.envAtTeardown = { ...process.env }; t.resources.clear(); if (t.teardownThrows) throw new Error("teardown failed"); } }; }`,
+};
+
+const LC_BOX = mkdtempSync(join(tmpdir(), "afkslice-lifecycle-"));
+const LC_REPO = join(LC_BOX, "repo");
+mkdirSync(join(LC_REPO, ".sandcastle", "proxylifecycle"), { recursive: true });
+mkdirSync(join(LC_BOX, "node_modules", "@earendil-works", "pi-coding-agent"), { recursive: true });
+mkdirSync(join(LC_BOX, "node_modules", "zod"), { recursive: true });
+writeFileSync(join(LC_REPO, ".sandcastle", "models.json"), "{}\n");
+for (const [rel, text] of Object.entries(LIFECYCLE_STUBS)) writeFileSync(join(LC_REPO, ".sandcastle", rel), text);
+writeFileSync(join(LC_BOX, "node_modules", "@earendil-works", "pi-coding-agent", "package.json"), JSON.stringify({ name: "@earendil-works/pi-coding-agent", type: "module", exports: { ".": "./index.mjs" } }));
+writeFileSync(join(LC_BOX, "node_modules", "@earendil-works", "pi-coding-agent", "index.mjs"), `export function run() { throw new Error("run must not run here"); }\nexport function pi(model) { return { model }; }\n`);
+writeFileSync(join(LC_BOX, "node_modules", "zod", "package.json"), JSON.stringify({ name: "zod", type: "module", exports: { ".": "./index.mjs" } }));
+writeFileSync(join(LC_BOX, "node_modules", "zod", "index.mjs"), `export const z = {};\n`);
+writeFileSync(join(LC_REPO, ".sandcastle", "main-lifecycle.mts"), GENERATED_MAIN);
+after(() => rmSync(LC_BOX, { recursive: true, force: true }));
+
+const LC_AMBIENT = ["GH_TOKEN", "TAILSCALE_AUTHKEY", "GREENPT_API_KEY", "TENSORX_API_KEY", "OBSIDIAN_API_KEY", "DEL_ME", "AFK_MODEL"];
+let lcSeq = 0;
+
+async function runMain(extra = {}) {
+  const savedEnv = Object.fromEntries(LC_AMBIENT.map((k) => [k, process.env[k]]));
+  const savedCwd = process.cwd();
+  const savedExit = process.exit;
+  const err = console.error;
+  const lines = [];
+  console.error = (l) => lines.push(String(l));
+  globalThis.__a = { calls: [], resources: new Set(), forwards: { GH_TOKEN: "fwd" }, plan: { forwarded: { GH_TOKEN: "fwd" }, toDelete: ["DEL_ME"] }, ...extra };
+  globalThis.docker = () => ({});
+  process.env.DEL_ME = "ambient";
+  let error;
+  let envAfter;
+  try {
+    process.chdir(LC_REPO);
+    process.exit = (code) => { const e = new Error("exit:" + code); e.code = code; throw e; };
+    await import(`${pathToFileURL(join(LC_REPO, ".sandcastle", "main-lifecycle.mts")).href}?s=${++lcSeq}`);
+  } catch (e) { error = e; }
+  envAfter = { ...process.env };
+  process.exit = savedExit;
+  process.chdir(savedCwd);
+  console.error = err;
+  delete globalThis.docker;
+  for (const [k, v] of Object.entries(savedEnv)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  return { error, lines, t: globalThis.__a, envAfter };
+}
+
+async function lifecycle(extra, checkError, tail) {
+  const r = await runMain(extra);
+  assert.equal(r.t.calls.filter((c) => c === "proxy-teardown").length, 1, "teardown must be attempted exactly once");
+  assert.deepEqual([...r.t.resources], [], "teardown must clear the proxy resources");
+  assert.equal(r.envAfter.DEL_ME, "ambient", "env restore must run on this exit path");
+  if (r.t.envDuring) assert.equal(r.t.envDuring.DEL_ME, undefined, "toDelete names must be gone during the queue");
+  if (r.t.envAtTeardown) assert.equal(r.t.envAtTeardown.DEL_ME, undefined, "toDelete names must be gone at teardown");
+  checkError(r);
+  assert.deepEqual(r.t.calls.slice(-tail.length), tail, "exit-path call order");
+}
+
+test("#2268: normal completion tears down and exits with the queue's code", { skip: LIFECYCLE_SKIP }, async () => {
+  await lifecycle({}, (r) => assert.equal(r.error.code, 0, "the exit code must ride the queue result"), ["vmguard-stop", "proxy-teardown"]);
+});
+
+test("#2268: a vmGuard start failure still tears the proxy down", { skip: LIFECYCLE_SKIP }, async () => {
+  await lifecycle({ startThrows: true }, (r) => {
+    assert.match(r.error.message, /vmguard start failed/, "the start error must surface");
+    assert.ok(!r.t.calls.includes("runQueue"), "a failed guard start must not run the queue");
+    assert.ok(!r.t.calls.includes("vmguard-stop"), "a missing guard handle must not be stopped");
+  }, ["startVmGuard", "proxy-teardown"]);
+});
+
+test("#2268: a vmGuard stop failure still tears down and surfaces the stop error", { skip: LIFECYCLE_SKIP }, async () => {
+  await lifecycle({ stopThrows: true }, (r) => assert.match(r.error.message, /vmguard stop failed/, "the stop error must surface"), ["runQueue", "vmguard-stop", "proxy-teardown"]);
+});
+
+test("#2268: a queue failure still tears down and keeps the queue error", { skip: LIFECYCLE_SKIP }, async () => {
+  await lifecycle({ queueThrows: true }, (r) => assert.match(r.error.message, /queue failed/, "the queue error must surface"), ["runQueue", "vmguard-stop", "proxy-teardown"]);
+});
+
+test("#2268: a teardown rejection surfaces when the queue completed", { skip: LIFECYCLE_SKIP }, async () => {
+  await lifecycle({ teardownThrows: true }, (r) => assert.match(r.error.message, /teardown failed/, "the teardown error must surface"), ["vmguard-stop", "proxy-teardown"]);
+});
+
+test("#2268: a teardown rejection never replaces the original queue error", { skip: LIFECYCLE_SKIP }, async () => {
+  await lifecycle({ queueThrows: true, teardownThrows: true }, (r) => {
+    assert.match(r.error.message, /queue failed/, "the queue error must stay visible");
+    assert.match(r.lines.join("\n"), /cleanup failed/, "the cleanup failure must not be silently lost");
+  }, ["runQueue", "vmguard-stop", "proxy-teardown"]);
+});
+
+test("#2268: a teardown rejection never replaces the guard start error", { skip: LIFECYCLE_SKIP }, async () => {
+  await lifecycle({ startThrows: true, teardownThrows: true }, (r) => assert.match(r.error.message, /vmguard start failed/, "the start error must stay visible"), ["startVmGuard", "proxy-teardown"]);
 });
 
