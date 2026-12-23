@@ -113,8 +113,8 @@ export async function launchContainer({ sha, argv, runId, docker, withProxyCa, p
   runExport({ docker, tag, home, readdir, readFile });
   const resolved = typeof proxyOptions === "function" ? await proxyOptions() : proxyOptions;
   writePiAuth({ home, grants: resolved.grants });
-  renderModels({ home, vitoRoot, grants: resolved.grants, web, omlx: resolved.omlx, notice: (m) => process.stderr.write(`vito: ${m}\n`) });
-  writeGhConfig({ home, grants: resolved.grants, notice: (m) => process.stderr.write(`vito: ${m}\n`) });
+  renderModels({ home, vitoRoot, grants: resolved.grants, web, omlx: resolved.omlx, notify: (m) => process.stderr.write(`vito: ${m}\n`) });
+  writeGhConfig({ home, grants: resolved.grants, notify: (m) => process.stderr.write(`vito: ${m}\n`) });
   const pubNetwork = `vito-pub-${runId}`;
   const name = `vito-cezar-${runId}`;
   const publishName = `vito-cezar-pub-${runId}`;

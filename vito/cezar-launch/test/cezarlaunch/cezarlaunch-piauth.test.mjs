@@ -49,7 +49,7 @@ test("hosts.yml lands in the data mount's gh directory, owner-only", () => {
 test("a basic grant on both GitHub hosts is not enough: no config, and a notice says why", () => {
   const notes = [];
   const fs = { mkdirSync: () => assert.fail("mkdir"), writeFileSync: () => assert.fail("write") };
-  writeGhConfig({ home: "/Users/m", grants: [{ name: "GH_TOKEN", hosts: ["api.github.com", "github.com"], scheme: "Basic" }], fs, notice: (m) => notes.push(m) });
+  writeGhConfig({ home: "/Users/m", grants: [{ name: "GH_TOKEN", hosts: ["api.github.com", "github.com"], scheme: "Basic" }], fs, notify: (m) => notes.push(m) });
   assert.equal(notes.length, 1);
   assert.match(notes[0], /api\.github\.com/);
 });

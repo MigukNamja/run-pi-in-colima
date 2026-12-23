@@ -12,7 +12,7 @@ import net from "node:net";
 
 import { dispose, fixture, harness, pidOf, probeStub, read, run, spawnWrapper, startStub, waitFor, withFixture, writeScript } from "./helpers.mjs";
 
-const live = (pid) => {
+const alive = (pid) => {
   try {
     process.kill(pid, 0);
     return true;
@@ -58,13 +58,13 @@ test("a server that ignores TERM is killed after the grace", async () => {
     child.kill("SIGTERM");
     const code = await new Promise((resolve) => child.on("exit", resolve));
     assert.equal(code, 143);
-    assert.equal(await waitFor(() => (live(server) ? null : "gone")), "gone", "a server that will not die is killed");
+    assert.equal(await waitFor(() => (alive(server) ? null : "gone")), "gone", "a server that will not die is killed");
     const job = Number(read(`${h.work}/job`).trim());
     if (job) {
       try {
         process.kill(job);
       } catch {
-        assert.equal(live(job), false, `the job pid ${job} refused the signal and is still running, so the test leaks it`);
+        assert.equal(alive(job), false, `the job pid ${job} refused the signal and is still running, so the test leaks it`);
       }
     }
   });
@@ -154,7 +154,7 @@ test("a state-save failure after the child starts reaps the child and keeps the 
       const code = await exited;
       assert.match(stderr, /injected state-save mv failure/, "the state-save failure is reported");
       assert.equal(code, 1, "the supervisor keeps the original failure status");
-      assert.equal(await waitFor(() => (live(serverPid) ? null : "gone")), "gone", "the server is reaped, not orphaned");
+      assert.equal(await waitFor(() => (alive(serverPid) ? null : "gone")), "gone", "the server is reaped, not orphaned");
       const port = Number(read(portFile).trim());
       assert.ok(port > 0, "the server recorded its port");
       assert.ok(await portRefused(port), "the port is released with the server");
@@ -163,7 +163,7 @@ test("a state-save failure after the child starts reaps the child and keeps the 
         try {
           process.kill(serverPid, "SIGKILL");
         } catch {}
-        await waitFor(() => (live(serverPid) ? null : "gone"));
+        await waitFor(() => (alive(serverPid) ? null : "gone"));
       }
     }
   });

@@ -11,7 +11,7 @@ import { DEFAULT_TEST_TIMEOUT_MS } from "../suite-guard.mjs";
 
 const TEST_PARALLEL = join(resolve(import.meta.dirname, "..", "..", ".."), "scripts", "test-parallel.mjs");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const live = (pid) => /^[^Zz]/.test(spawnSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" }).stdout.trim());
+const alive = (pid) => /^[^Zz]/.test(spawnSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" }).stdout.trim());
 const run = (dir, env) =>
   spawnSync(process.execPath, [TEST_PARALLEL, join(dir, "*.test.mjs")], { cwd: dir, encoding: "utf8", timeout: spawnBackstopMs(), env: { ...cleanFixtureEnv(), ...env } });
 
@@ -37,8 +37,8 @@ test("fixture", async () => {
 
 async function assertGroupGone(pidFile) {
   const pid = Number(readFileSync(pidFile, "utf8"));
-  for (let i = 0; i < 300 && live(pid); i++) await sleep(10);
-  assert.ok(!live(pid), `grandchild ${pid} survived the kill`);
+  for (let i = 0; i < 300 && alive(pid); i++) await sleep(10);
+  assert.ok(!alive(pid), `grandchild ${pid} survived the kill`);
 }
 
 const WATCH_PID = 4242424;

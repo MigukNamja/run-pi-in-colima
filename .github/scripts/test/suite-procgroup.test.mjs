@@ -9,7 +9,7 @@ import { readProcs } from "../domainslib/procsample.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const live = (pid) => {
+const alive = (pid) => {
   try {
     process.kill(pid, 0);
     return true;
@@ -21,10 +21,10 @@ const live = (pid) => {
 const waitForGone = async (pid, limitMs) => {
   const end = Date.now() + limitMs;
   while (Date.now() < end) {
-    if (!live(pid)) return true;
+    if (!alive(pid)) return true;
     await sleep(10);
   }
-  return live(pid) === false;
+  return alive(pid) === false;
 };
 
 const spawnShardWithDescendant = async (pidFile) => {
