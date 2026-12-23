@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { failAt, regexAllowedAfter, scanString, scanRegexBody, skipComment, consumeWord, JS_WS, JS_QUOTES } from "./lexcore.mjs";
-import { scanTemplate, resetSig } from "./lex.mjs";
+import { scanTemplate } from "./lex.mjs";
 
 function maskSpan(text, out, from, kind) {
   assert(text[from] === kind, `maskSpan masks the span that ${JSON.stringify(kind)} opens at ${from}; the caller passes the character it matched at that offset, and scanning for any other delimiter reads past the span`);
@@ -25,9 +25,10 @@ function maskCommentAt(text, i, state, out) {
   if (text[i + 1] !== "/" && text[i + 1] !== "*") return -1;
   const end = skipComment(text, i, (why, idx) => failAt(text, why, idx));
   assert(end > i && end <= text.length, `the comment at ${i} ends at ${end}; maskAt resumes there, so an end at or before ${i} spins the walk on the same two characters`);
+  const sig = state.sig;
+  const word = state.word;
   maskRange(out, i, end);
-  resetSig(state);
-  assert(state.sig === "" && state.word === "", `after the comment at ${i} the signature reads ${JSON.stringify(state.sig)}, or the / of a regex that follows it is judged against the comment's own opener`);
+  assert(state.sig === sig && state.word === word, `the comment at ${i} is invisible to the tokens around it, so the signature must still read ${JSON.stringify(sig)} after it is masked; a reset here would judge the / of a division that follows an operand — x /*c*/ / 2 — as the start of a regex, and the mask would swallow the code between the two slashes`);
   return end;
 }
 

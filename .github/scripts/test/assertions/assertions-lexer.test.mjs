@@ -25,6 +25,73 @@ test("#648: an assertion spelled only inside a comment or a string is a refusal,
   });
 });
 
+test("#2271: a regex literal is not an assertion — after a comment, after a keyword, and beside an assertion-free control", () => {
+  withAssertionsRepo((dir, g) => {
+    change(dir, g, "regex.test.mjs", [
+      'import { test } from "node:test";',
+      'test("a regex body is not an assertion", () => {',
+      "  /* c */ /assert.ok(true)/;",
+      "});",
+      "",
+    ].join("\n"));
+    const r = runAssertionsGate(["--base", "main"], dir);
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.stdout, /REFUSED regex\.test\.mjs:2/, r.out);
+    change(dir, g, "control.test.mjs", [
+      'import { test } from "node:test";',
+      'test("an assertion-free control", () => {',
+      "  const x = 1;",
+      "});",
+      "",
+    ].join("\n"));
+    const c = runAssertionsGate(["--base", "main"], dir);
+    assert.equal(c.status, 1, c.out);
+    assert.match(c.stdout, /REFUSED control\.test\.mjs:2/, c.out);
+    assert.match(c.stdout, /2 flagged block\(s\)/, c.out);
+    change(dir, g, "keyword.test.mjs", [
+      'import { test } from "node:test";',
+      'test("a keyword-start regex is not an assertion", () => {',
+      "  return /assert.ok(true)/;",
+      "});",
+      "",
+    ].join("\n"));
+    const k = runAssertionsGate(["--base", "main"], dir);
+    assert.equal(k.status, 1, k.out);
+    assert.match(k.stdout, /REFUSED keyword\.test\.mjs:2/, k.out);
+    assert.match(k.stdout, /3 flagged block\(s\)/, k.out);
+  });
+});
+
+test("#2271: a comment between operands leaves the division a division, and a real assertion after a masked regex still passes", () => {
+  withAssertionsRepo((dir, g) => {
+    change(dir, g, "division.test.mjs", [
+      'import { test } from "node:test";',
+      'import assert from "node:assert/strict";',
+      'test("a comment between operands leaves the division a division", () => {',
+      "  const x = 1;",
+      "  const y = 2;",
+      "  const z = x /* c */ / y / assert.ok(true) / y;",
+      "});",
+      "",
+    ].join("\n"));
+    const d = runAssertionsGate(["--base", "main"], dir);
+    assert.equal(d.status, 0, d.out);
+    assert.match(d.stdout, /no flagged block/, d.out);
+    change(dir, g, "positive.test.mjs", [
+      'import { test } from "node:test";',
+      'import assert from "node:assert/strict";',
+      'test("a real assertion after a regex", () => {',
+      "  /* c */ /re/.test(s);",
+      "  assert.ok(true);",
+      "});",
+      "",
+    ].join("\n"));
+    const p = runAssertionsGate(["--base", "main"], dir);
+    assert.equal(p.status, 0, p.out);
+    assert.match(p.stdout, /no flagged block/, p.out);
+  });
+});
+
 test("#648: nested and awaited blocks are blocks — an uncovered nested block is refused, a covered one passes", () => {
   withAssertionsRepo((dir, g) => {
     change(dir, g, "nested.test.mjs", [
