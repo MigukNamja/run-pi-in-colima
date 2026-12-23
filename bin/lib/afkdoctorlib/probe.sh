@@ -19,7 +19,7 @@ afkdoctor_probe_detail() {
 }
 
 afkdoctor_probe_reset() {
-  PROBE_RC=0; PROBE_TIMED_OUT=0; PROBE_OUT=""; PROBE_ERR=""
+  PROBE_RC=0; PROBE_TIMED_OUT=0; PROBE_OUT=""; PROBE_ERR=""; PROBE_SETUP_ERR=""
 }
 
 afkdoctor_probe_limits() {
@@ -52,9 +52,9 @@ afkdoctor_probe_supervise() {
 afkdoctor_probe_run() {
   afkdoctor_probe_reset
   afkdoctor_probe_limits
-  local out err flag
-  out="$(mktemp "${TMPDIR:-/tmp}/afk-doctor-out.XXXXXX")" || return 0
-  err="$(mktemp "${TMPDIR:-/tmp}/afk-doctor-err.XXXXXX")" || { rm -f "$out"; return 0; }
+  local out err flag tmpdir="${TMPDIR:-/tmp}"
+  out="$(mktemp "$tmpdir/afk-doctor-out.XXXXXX")" || { PROBE_SETUP_ERR="the probe stdout temp file could not be created (mktemp under $tmpdir)"; return 1; }
+  err="$(mktemp "$tmpdir/afk-doctor-err.XXXXXX")" || { rm -f "$out"; PROBE_SETUP_ERR="the probe stderr temp file could not be created (mktemp under $tmpdir)"; return 1; }
   flag="$out.t"
   rm -f "$flag"
   afkdoctor_probe_supervise "$out" "$err" "$flag"

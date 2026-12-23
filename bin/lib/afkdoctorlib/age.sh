@@ -106,7 +106,9 @@ afkdoctor_cache_write() {
 }
 
 afkdoctor_cache_remove() {
-  rm -f "$CACHE" 2>/dev/null
+  rm -f "$CACHE" 2>/dev/null && return 0
+  if printf 'state=STALE\n' > "$CACHE" 2>/dev/null; then return 0; fi
+  printf 'afk-doctor: the OK cache could not be removed or poisoned — the next check may serve a stale OK line until the file is cleared\n' >&2
   return 0
 }
 

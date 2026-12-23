@@ -7,7 +7,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeAfkDoctorRepo, runDoctor, theLine } from "./afkdoctor-helpers.mjs";
 import { seedCache, launchctlLists, plistFor, seedCrontab, CACHE, touchLog } from "./afkdoctor-state.mjs";
@@ -100,6 +100,50 @@ function malformedScenario() {
   assert.ok(existsSync(plog), "a malformed cache line is re-evaluated, never served");
   return dir;
 }
+
+test("#2267: a probe setup failure invalidates a fresh OK cache, and when the cache removal itself fails the stale OK is made unusable and never served again", () => {
+  const dir = makeAfkDoctorRepo({});
+  assert.ok(existsSync(join(dir, "fbin", "mktemp")), "the fixture must link the real mktemp for the stub to delegate to");
+  assert.ok(existsSync(join(dir, "fbin", "rm")), "the fixture must link the real rm for the stub to delegate to");
+  launchctlLists(dir, ["com.zeta.afk-queue"]);
+  plistFor(dir, "com.zeta.afk-queue");
+  seedCache(dir, { line: "AFK queue OK — launchd:stale-seed · preflight passes | last log 1m" });
+  const mktempStub = join(dir, "stub", "mktemp");
+  writeFileSync(
+    mktempStub,
+    [
+      "#!/usr/bin/env bash",
+      'if [[ -n "${MKTEMP_FAIL_PATTERN:-}" && "${1:-}" == *"$MKTEMP_FAIL_PATTERN"* ]]; then exit 1; fi',
+      'exec "$(dirname "$0")/../fbin/mktemp" "$@"',
+      "",
+    ].join("\n"),
+  );
+  chmodSync(mktempStub, 0o755);
+  const rmStub = join(dir, "stub", "rm");
+  writeFileSync(
+    rmStub,
+    [
+      "#!/usr/bin/env bash",
+      'if [[ -n "${RM_FAIL_PATTERN:-}" && "$*" == *"$RM_FAIL_PATTERN"* ]]; then exit 1; fi',
+      'exec "$(dirname "$0")/../fbin/rm" "$@"',
+      "",
+    ].join("\n"),
+  );
+  chmodSync(rmStub, 0o755);
+  const plog = join(dir, "probe-count.txt");
+  const env = { PROBE_LOG: plog, MKTEMP_FAIL_PATTERN: "afk-doctor-out", RM_FAIL_PATTERN: "afk-doctor.line", AFK_DOCTOR_TTL_SECONDS: "0" };
+  const first = runDoctor(dir, ["check"], { env });
+  assert.equal(first.status, 1, `the setup failure must block, got ${first.status}\nstdout: ${first.stdout}\nstderr: ${first.stderr}`);
+  assert.ok(theLine(first, "setup-fail").startsWith("AFK QUEUE BLOCKED — "), "the verdict must be BLOCKED");
+  assert.ok(!existsSync(plog), "the probe must never run");
+  const poisoned = readFileSync(CACHE(dir), "utf8");
+  assert.ok(!poisoned.includes("state=OK"), `the fresh OK cache must be made unusable when its removal fails, got: ${poisoned}`);
+  const second = runDoctor(dir, ["check"], { env });
+  assert.equal(second.status, 1, `the recheck must block too, got ${second.status}\nstdout: ${second.stdout}\nstderr: ${second.stderr}`);
+  assert.ok(!second.stdout.includes("AFK queue OK"), `the stale OK must never be served, got: ${second.stdout}`);
+  assert.ok(theLine(second, "recheck").startsWith("AFK QUEUE BLOCKED — "), "the recheck verdict must still be BLOCKED");
+  rmSync(dir, { recursive: true, force: true });
+});
 
 test("the OK cache is served verbatim within the TTL and never re-probes; DOWN and BLOCKED are always re-evaluated", () => {
   const dirs = [servedScenario(), freshOkCacheScenario(), expiredScenario(), zeroTtlScenario(), malformedScenario()];
