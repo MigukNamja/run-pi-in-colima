@@ -109,10 +109,11 @@ function readAtom(st) {
 }
 
 function settles(op, left, right) {
-  assert(typeof op === "string" && op.length > 0, `settles judges operator ${JSON.stringify(op)}, and an empty operator compares equal to the boolean test below and governs on the wrong branch`);
-  assert(left !== null && left !== undefined, `climb handed settles ${String(left)} as the left operand, and the test below reads its .k and .v to see whether a literal governs`);
+  assert(typeof op === "string" && op.length > 0, `settles judges operator ${JSON.stringify(op)}, and the branch below tests the operator by its exact spelling, so an empty operator would be governed as "||" and hand back an operand the source never joined with that operator`);
+  assert(left !== null && left !== undefined, `climb handed settles ${String(left)} as the left operand, and the test below reads its .k and .v to see whether the literal's truthiness — not its equality to a boolean — governs which operand the fold returns`);
   if (left.k !== "lit" || (op !== "||" && op !== "&&")) return null;
-  return left.v === (op === "&&") ? right : left;
+  const truthy = Boolean(left.v);
+  return op === "&&" ? (truthy ? right : left) : (truthy ? left : right);
 }
 
 function binds(st, floor) {

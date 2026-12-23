@@ -1,41 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fold, classifyCondition, findAssertions, collectBindings, addedLines } from "../../../.github/scripts/paddinggate.mjs";
 import { maskJs } from "../../../.github/scripts/assertionslib/mask.mjs";
 import { classSteps, steps } from "./steplist.mjs";
+import { ROOT, gate, withGitRepo, commitFile as commit } from "./padding-helpers.mjs";
 
-const ROOT = join(import.meta.dirname, "..", "..", "..");
-const GATE = join(ROOT, ".github", "scripts", "paddinggate.mjs");
 const DOC = join(ROOT, "docs", "architecture", "gates.md");
-
-const gate = (args, cwd) => {
-  const r = spawnSync(process.execPath, [GATE, ...args], { cwd, encoding: "utf8" });
-  return { status: r.status, out: `${r.stdout || ""}${r.stderr || ""}` };
-};
-
-function withGitRepo(fn) {
-  const dir = mkdtempSync(join(tmpdir(), "padding-"));
-  try {
-    const sh = (words) => spawnSync("git", words, { cwd: dir, encoding: "utf8" });
-    sh(["init", "-q"]);
-    sh(["config", "user.email", "t@example.com"]);
-    sh(["config", "user.name", "t"]);
-    fn(dir, sh);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-function commit(dir, sh, name, text) {
-  writeFileSync(join(dir, name), text);
-  sh(["add", "-A"]);
-  sh(["commit", "-qm", "c"]);
-  return sh(["rev-parse", "HEAD"]).stdout.trim();
-}
 
 const verdicts = [
   ["true", "static"], ["false", "ok"], ["1 === 1", "static"], ["2 + 2 === 4", "static"],
