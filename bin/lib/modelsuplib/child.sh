@@ -60,3 +60,10 @@ modelsup_on_term() {
   modelsup_cap_output
   exit 143
 }
+
+modelsup_on_exit() {
+  local rc=$?
+  modelsup_child_stop
+  MODESUP_CHILD_PID=""
+  exit "$rc"
+}

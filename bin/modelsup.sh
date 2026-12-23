@@ -48,12 +48,14 @@ modelsup_main() {
   MODESUP_LOOPS=0
   modelsup_state_load
   trap 'modelsup_on_term' TERM INT
+  trap 'modelsup_on_exit' EXIT
   modelsup_preflight
   while modelsup_should_continue; do
     modelsup_cycle
     modelsup_sleep "$MODESUP_POLL_INTERVAL_S"
   done
   modelsup_child_stop "${MODESUP_CHILD_PID:-}"
+  MODESUP_CHILD_PID=""
   modelsup_cap_output
   exit 0
 }

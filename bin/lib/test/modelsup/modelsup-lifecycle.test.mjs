@@ -6,6 +6,9 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { accessSync, constants, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import net from "node:net";
 
 import { dispose, fixture, harness, pidOf, probeStub, read, run, spawnWrapper, startStub, waitFor, withFixture, writeScript } from "./helpers.mjs";
 
@@ -62,6 +65,105 @@ test("a server that ignores TERM is killed after the grace", async () => {
         process.kill(job);
       } catch {
         assert.equal(live(job), false, `the job pid ${job} refused the signal and is still running, so the test leaks it`);
+      }
+    }
+  });
+});
+
+const stateSaveFailureFixture = (h) => {
+  const portFile = join(h.work, "port");
+  const pidFile = join(h.work, "server-pid");
+  const server = join(h.work, "server.js");
+  writeFileSync(
+    server,
+    [
+      'const http = require("node:http");',
+      'const fs = require("node:fs");',
+      "const [, , portPath, pidPath] = process.argv;",
+      'fs.writeFileSync(pidPath, String(process.pid));',
+      'const server = http.createServer((req, res) => res.end("ok"));',
+      'server.listen(0, "127.0.0.1", () => fs.writeFileSync(portPath, String(server.address().port)));',
+    ].join("\n"),
+  );
+  const mvReal = process.env.PATH.split(":")
+    .map((entry) => join(entry, "mv"))
+    .find((candidate) => {
+      try {
+        accessSync(candidate, constants.X_OK);
+        return true;
+      } catch {
+        return false;
+      }
+    });
+  assert.ok(mvReal, "an mv to delegate to exists on this host");
+  mkdirSync(join(h.work, "bin"));
+  writeScript(
+    join(h.work, "bin", "mv"),
+    `case "$1" in
+  ${h.env.MODESUP_STATE_FILE}.tmp.*) printf 'modelsup-test: injected state-save mv failure\\n' >&2; exit 1 ;;
+esac
+exec ${mvReal} "$@"`,
+  );
+  writeScript(
+    join(h.work, "probe"),
+    `[ -f ${portFile} ] && exit 0
+[ -f ${h.work}/started ] && exit 1
+exit 2`,
+  );
+  return {
+    portFile,
+    pidFile,
+    env: {
+      ...h.env,
+      PATH: `${join(h.work, "bin")}:${process.env.PATH}`,
+      MODESUP_PROBE_CMD: `sh ${join(h.work, "probe")}`,
+      MODESUP_START_CMD: startStub(h.work, `exec node ${server} ${portFile} ${pidFile}`),
+      MODESUP_KILL_GRACE_S: "2",
+      MODESUP_MAX_LOOPS: "0",
+    },
+  };
+};
+
+const portRefused = (port) =>
+  new Promise((resolve) => {
+    const socket = net.connect(port, "127.0.0.1");
+    socket.setTimeout(2000);
+    socket.on("connect", () => {
+      socket.destroy();
+      resolve(false);
+    });
+    socket.on("error", () => resolve(true));
+    socket.on("timeout", () => {
+      socket.destroy();
+      resolve(false);
+    });
+  });
+
+test("a state-save failure after the child starts reaps the child and keeps the failure", async () => {
+  await withFixture(async (dir, h) => {
+    const { pidFile, portFile, env } = stateSaveFailureFixture(h);
+    const child = spawnWrapper(env);
+    let stderr = "";
+    child.stderr.on("data", (chunk) => (stderr += chunk));
+    let serverPid = 0;
+    try {
+      const exited = new Promise((resolve) => child.on("close", resolve));
+      const pid = await waitFor(() => read(pidFile));
+      assert.ok(pid, "the server was spawned");
+      serverPid = Number(pid.trim());
+      const code = await exited;
+      assert.match(stderr, /injected state-save mv failure/, "the state-save failure is reported");
+      assert.equal(code, 1, "the supervisor keeps the original failure status");
+      assert.equal(await waitFor(() => (live(serverPid) ? null : "gone")), "gone", "the server is reaped, not orphaned");
+      const port = Number(read(portFile).trim());
+      assert.ok(port > 0, "the server recorded its port");
+      assert.ok(await portRefused(port), "the port is released with the server");
+    } finally {
+      if (serverPid) {
+        try {
+          process.kill(serverPid, "SIGKILL");
+        } catch {}
+        await waitFor(() => (live(serverPid) ? null : "gone"));
       }
     }
   });
