@@ -29,7 +29,7 @@ const JS_REGEX_KEYWORDS = new Set([
   "throw", "case", "do", "else", "yield", "await",
 ]);
 const JS_BLOCKED_TAIL = /[0)\]'"`}.]/;
-const REGEX_BLOCKED_SIGS = new Set(["", "word", "regex", "`", '"', "'"]);
+const REGEX_BLOCKED_SIGS = new Set(["word", "regex", "`", '"', "'"]);
 
 const isDoubledOperator = (prevSig, prevSig2) => {
   assert(typeof prevSig === "string" && typeof prevSig2 === "string", `isDoubledOperator was asked about ${JSON.stringify(prevSig)} after ${JSON.stringify(prevSig2)}; the lexer's signature fields are always strings, an empty one meaning the start of the text, and a non-string reads as neither the same nor different`);
@@ -41,9 +41,9 @@ const isDoubledOperator = (prevSig, prevSig2) => {
 export const regexAllowedAfter = (prevSig, prevWord, prevSig2) => {
   assert(typeof prevSig === "string" && typeof prevWord === "string" && typeof prevSig2 === "string", `regexAllowedAfter was asked about the state ${JSON.stringify(prevSig)} / ${JSON.stringify(prevWord)} / ${JSON.stringify(prevSig2)}; the lexer always carries strings, and a non-string reads as neither a blocked tail nor a keyword`);
   const allowed =
-    !REGEX_BLOCKED_SIGS.has(prevSig) &&
     !isDoubledOperator(prevSig, prevSig2) &&
-    (JS_REGEX_KEYWORDS.has(prevWord) || !JS_BLOCKED_TAIL.test(prevSig));
+    (JS_REGEX_KEYWORDS.has(prevWord) ||
+      (!REGEX_BLOCKED_SIGS.has(prevSig) && !JS_BLOCKED_TAIL.test(prevSig)));
   assert(allowed || REGEX_BLOCKED_SIGS.has(prevSig) || isDoubledOperator(prevSig, prevSig2) || JS_BLOCKED_TAIL.test(prevSig), `a / after ${JSON.stringify(prevSig)} ${JSON.stringify(prevWord)} was refused by no rule this function applies; the tables have drifted from the answer`);
   return allowed;
 };
