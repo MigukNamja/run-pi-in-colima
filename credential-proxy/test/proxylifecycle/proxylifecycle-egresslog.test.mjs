@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import net from "node:net";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createLogWriter, startEgressProxy } from "../../src/proxylifecycle/proxylifecycle-egressproxy.mjs";
 import { egressClientEnv, egressProbeScript, runEgressLogProbe } from "../../src/proxylifecycle/proxylifecycle-egresslog.mjs";
@@ -119,22 +119,33 @@ test("client env: explicit proxy, node fetch opted in, sidecars exempt", () => {
 test("probe: a reachable direct dial or an unlogged tunnel fails it", () => {
   const dir = tempDir("egress-");
   const out = [];
-  const run = (stdout) => runEgressLogProbe({ runDocker: () => stdout, network: "n", image: "i", logDir: dir, log: (l) => out.push(l) });
+  const run = (stdout) => runEgressLogProbe({ runDocker: () => stdout, network: "n", image: "i", logDir: dir, log: (l) => out.push(l), started: "1700000000" });
   assert.ok(egressProbeScript().includes("/dev/tcp/1.1.1.1/443") && egressProbeScript().includes("CONNECT example.com:443"));
   assert.equal(run("direct reachable\nvia-proxy HTTP/1.1 200 Connection").ok, false);
-  assert.equal(run("direct blocked\nvia-proxy ").ok, true);
+  assert.equal(run("direct blocked\nvia-proxy ").ok, false, "a probe that never established its own tunnel cannot pass — ok requires the tunnel itself");
   assert.match(out.join("\n"), /direct-dial blocked/);
   assert.equal(run("direct blocked\nvia-proxy HTTP/1.1 200 Connection").ok, false);
 });
 
 test("probe: empty or unrecognisable output is a failed proof", () => {
   const dir = tempDir("egress-");
-  const run = (stdout) => runEgressLogProbe({ runDocker: () => stdout, network: "n", image: "i", logDir: dir, log: () => {} });
+  const run = (stdout) => runEgressLogProbe({ runDocker: () => stdout, network: "n", image: "i", logDir: dir, log: () => {}, started: "1700000000" });
   for (const stdout of ["", "via-proxy \n", "some error occurred\n", "direct blocked\n"]) {
     const v = run(stdout);
     assert.equal(v.ok, false, JSON.stringify(stdout));
     assert.equal(v.readable, false);
   }
+});
+
+test("probe: the proof passes on this run's own record and refuses a stale one", () => {
+  const dir = tempDir("egress-");
+  const record = (ts) => JSON.stringify({ ts, fqdn: "example.com", port: 443, proto: "connect", status: "ok" });
+  const run = (stdout) => runEgressLogProbe({ runDocker: () => stdout, network: "n", image: "i", logDir: dir, log: () => {}, started: "1700000000" });
+  const connected = "direct blocked\nvia-proxy HTTP/1.1 200 Connection";
+  writeFileSync(join(dir, "egress.log"), `${record("2020-01-01T00:00:00.000Z")}\n`);
+  assert.equal(run(connected).ok, false, "a record from before the run's start cannot prove this run's tunnel was logged");
+  writeFileSync(join(dir, "egress.log"), `${record("2020-01-01T00:00:00.000Z")}\n${record("2023-11-14T22:13:30.000Z")}\n`);
+  assert.equal(run(connected).ok, true, "the run's own record, dated after its start, passes the proof");
 });
 
 import { haproxyConfig, loadKeys, deriveStoreFromModels, startProxyLifecycle } from "../../src/proxylifecycle/proxylifecycle.mjs";

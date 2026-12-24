@@ -17,7 +17,7 @@ const QUESTION = JSON.stringify({ state: { language: "javascript", file: "a.mjs"
 
 const bounded = (promise) => Promise.race([promise, new Promise((_, reject) => { AbortSignal.timeout(BOUND).addEventListener("abort", () => reject(new Error("the event never came"))); })]);
 
-async function rig({ upstream, idleMs } = {}) {
+async function rig({ upstream, idleMs, brokenLog = false } = {}) {
   const events = new EventEmitter();
   const state = { connected: 0, ended: 0, bytes: 0, sockets: [] };
   const kapitsa = http.createServer((req, res) => {
@@ -32,6 +32,7 @@ async function rig({ upstream, idleMs } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "vitorelay-"));
   const logDir = join(dir, "log");
   mkdirSync(logDir, { recursive: true });
+  if (brokenLog) mkdirSync(join(logDir, LOG_FILE), { recursive: true });
   const port = kapitsa.address().port;
   const route = createSystemOneRoute({
     target: { host: "127.0.0.1", port },
@@ -52,6 +53,20 @@ const relayed = (port, options) => new Promise((resolve) => {
   });
   req.on("error", () => resolve({ status: 0 }));
   req.end(QUESTION);
+});
+
+test("a log write that fails drops the record and the route keeps serving", async () => {
+  const lines = [];
+  let real;
+  try {
+    real = process.stderr.write.bind(process.stderr);
+    process.stderr.write = (chunk) => { lines.push(String(chunk)); return true; };
+    const r = await rig({ upstream: (res) => res.end("{}"), brokenLog: true });
+    assert.equal((await relayed(r.port)).status, 200);
+  } finally {
+    process.stderr.write = real;
+  }
+  assert.ok(lines.some((l) => /egress log write failed/.test(l)), `the dropped record must surface on stderr, got: ${lines.join("")}`);
 });
 
 test("an answering upstream is relayed whole and logged once", async () => {

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
-import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -160,7 +160,18 @@ test("a failed egress probe tears down and throws", async () => {
   const opts = { egressLog: { probe, image: "i" } };
   const logDir = tempDir("eg-");
   const egress = { logDir, logPath: join(logDir, "e.log") };
-  await assert.rejects(proveEgressLog(() => "direct reachable", opts, egress, { network: "n", teardown: async () => (torn = true), store: { image: "i" } }), /egress log probe failed/);
+  await assert.rejects(proveEgressLog(() => "direct reachable", opts, egress, { network: "n", teardown: async () => (torn = true), store: { image: "i" }, started: "1700000000" }), /egress log probe failed/);
   assert.equal(torn, true);
   assert.ok(lines.some((l) => /^AFK egress: direct-dial reachable \(expected blocked\)$/.test(l.replace(/^  /, ""))), `the refused proof still names the direct dial it judged (${JSON.stringify(lines)})`);
+});
+
+test("a stale record from a previous run does not pass the proof for this run", async () => {
+  let torn = false;
+  const logDir = tempDir("eg-");
+  const stale = JSON.stringify({ ts: "2020-01-01T00:00:00.000Z", fqdn: "example.com", port: 443, proto: "connect", status: "ok" });
+  writeFileSync(join(logDir, "egress.log"), `${stale}\n`);
+  const egress = { logDir, logPath: join(logDir, "egress.log") };
+  const opts = { egressLog: { probe: { log: () => {} }, image: "i" } };
+  await assert.rejects(proveEgressLog(() => "direct blocked\nvia-proxy HTTP/1.1 200 Connection", opts, egress, { network: "n", teardown: async () => (torn = true), store: { image: "i" }, started: "1700000000" }), /egress log probe failed/);
+  assert.equal(torn, true, "the refused proof still tears the run down");
 });

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import { awaitCond } from "../../../../harness/lib/awaitcond.mjs";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -43,6 +43,20 @@ function run(extra, fn) {
   const result = withProxyCa({ docker: rec.docker, runId: "r1", image: "img", command: ["x"], logDir: "/tmp/l", grants, baseDir, ...extra }, fn);
   return { rec, baseDir, result };
 }
+
+test("the launcher path refuses a run CA inside a forbidden home root", opts, async () => {
+  const home = mkdtempSync(join(tmpdir(), "vitorun-home-"));
+  let saved;
+  try {
+    saved = process.env.HOME;
+    process.env.HOME = home;
+    await assert.rejects(withProxyCa({ docker: () => "", runId: "r1", image: "img", command: ["x"], logDir: "/tmp/l", grants, baseDir: join(home, ".cezar", "ca") }, async () => {}), /inside/);
+    assert.ok(!existsSync(join(home, ".cezar")), "the refused CA must not have created the forbidden root");
+  } finally {
+    process.env.HOME = saved;
+    rmSync(home, { recursive: true, force: true });
+  }
+});
 
 test("the default run directory is under the home directory, never the macOS temp directory", () => {
   assert.equal(defaultRunDir({}), join(homedir(), ".cache", "run-pi-in-colima", "proxy-tls"));

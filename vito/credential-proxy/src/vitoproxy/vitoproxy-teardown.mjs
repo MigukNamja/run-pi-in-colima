@@ -15,7 +15,7 @@ export function realSleep(ms) {
   return waited;
 }
 
-function stderrLog(line) {
+export function stderrLog(line) {
   assert(typeof line === "string", `the teardown line is ${JSON.stringify(line)}, not the string an operator reads — every caller hands stderrLog a sentence it built itself`);
   const written = process.stderr.write(`vito: ${line}\n`);
   assert(typeof written === "boolean", `the stderr write answered ${typeof written}, not a boolean — a stream write always reports whether it took the line`);
@@ -32,12 +32,16 @@ function attempt(docker, args) {
   }
 }
 
-function isGone(docker, name) {
+function inspectGone(docker, name) {
+  assert(typeof docker === "function", `a container is checked for gone-ness by ${typeof docker}, and the lifecycle injects the docker it started the run with`);
   assert(typeof name === "string" && name.length > 0, `a container is checked for gone-ness by the name ${JSON.stringify(name)}, and the run checks the container it started`);
   const inspected = attempt(docker, ["inspect", name, "--format", "{{.Id}}"]);
-  const id = inspected.error === undefined ? String(inspected.out ?? "").trim() : "";
-  assert(inspected.error === undefined || id === "", `an inspect of ${JSON.stringify(name)} that failed reads it as gone, and nothing it printed on the failure is trusted`);
-  return id === "";
+  if (inspected.error !== undefined) {
+    if (/no such object|not found/i.test(inspected.error.message)) return { gone: true, failed: false };
+    return { gone: false, failed: true };
+  }
+  const id = String(inspected.out ?? "").trim();
+  return { gone: id === "", failed: false };
 }
 
 export function removeContainers({ docker, names, sleep = realSleep, timeoutMs = GONE_TIMEOUT_MS }) {
@@ -47,13 +51,13 @@ export function removeContainers({ docker, names, sleep = realSleep, timeoutMs =
   const maxPolls = Math.ceil(timeoutMs / GONE_POLL_MS);
   let gone = true;
   for (const name of names) {
-    let missing = false;
+    let state = { gone: false, failed: false };
     for (let poll = 0; poll < maxPolls; poll += 1) {
-      missing = isGone(docker, name);
-      if (missing) break;
+      state = inspectGone(docker, name);
+      if (state.gone || state.failed) break;
       sleep(GONE_POLL_MS);
     }
-    const confirmed = missing || isGone(docker, name);
+    const confirmed = state.gone || inspectGone(docker, name).gone;
     gone = gone && confirmed;
   }
   assert(typeof gone === "boolean", `removing the run's containers answers with ${typeof gone}, and every container is confirmed or not`);

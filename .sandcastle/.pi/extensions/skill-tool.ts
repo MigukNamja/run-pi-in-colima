@@ -21,7 +21,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { Type } from "typebox";
 
 const SKILL_PARAMS = Type.Object({
@@ -44,7 +44,7 @@ function loadSkillFromRoot(root: string, name: string): SkillToolResult | undefi
 	if (!existsSync(path)) return undefined;
 	try {
 		const real = realpathSync(path);
-		if (!real.startsWith(realpathSync(root))) {
+		if (!real.startsWith(realpathSync(root) + sep)) {
 			return {
 				content: [{ type: "text", text: `Skill '${name}' resolves outside the skills root; refused.` }],
 				isError: true,

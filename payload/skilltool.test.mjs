@@ -111,6 +111,9 @@ function fixture() {
   mkdirSync(join(dir, "outside", "evil"), { recursive: true });
   writeFileSync(join(dir, "outside", "evil", "SKILL.md"), "# escaped\n");
   symlinkSync(join(dir, "outside", "evil"), join(project, ".agents", "skills", "evil"));
+  mkdirSync(join(project, ".agents", "skills-evil"), { recursive: true });
+  writeFileSync(join(project, ".agents", "skills-evil", "SKILL.md"), "# sibling-prefix\n");
+  symlinkSync(join(project, ".agents", "skills-evil"), join(project, ".agents", "skills", "twin"));
   return { dir, home, project };
 }
 
@@ -225,6 +228,18 @@ test("execute matrix: a symlink escaping the skills root is refused by the conta
     assert.equal(result.isError, true, "the escape must be an error result");
     assert.match(result.content[0].text, /Skill 'evil' resolves outside the skills root; refused/);
     assert.ok(!result.content[0].text.includes("escaped"), "the outside SKILL.md is never returned");
+  } finally {
+    rmSync(fx.dir, { recursive: true, force: true });
+  }
+});
+
+test("execute matrix: a symlink resolving to a sibling sharing the root prefix is refused", { skip: tsxSkip }, async () => {
+  const fx = fixture();
+  try {
+    const result = await execute("twin", fx);
+    assert.equal(result.isError, true, "the sibling-prefix escape must be an error result");
+    assert.match(result.content[0].text, /Skill 'twin' resolves outside the skills root; refused/);
+    assert.ok(!result.content[0].text.includes("sibling-prefix"), "the sibling's SKILL.md is never returned");
   } finally {
     rmSync(fx.dir, { recursive: true, force: true });
   }

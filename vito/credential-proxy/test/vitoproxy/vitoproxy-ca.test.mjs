@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync, existsSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync, existsSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { generateRunCa, removeRunCa, withRunCa, RUN_CA_DAYS, LEAF_DAYS } from "../../src/vitoproxy/vitoproxy-ca.mjs";
@@ -45,6 +45,17 @@ test("a directory inside a forbidden root is refused before anything is written"
   assert.throws(() => generateRunCa({ runId: "r1", grants, baseDir: join(base, "x"), forbiddenRoots: [base], openssl: fakeOpenssl() }), /inside/);
   assert.deepEqual(readdirSync(base), []);
   rmSync(base, { recursive: true });
+});
+
+test("a symlinked base directory that lands inside a forbidden root is refused before anything is written", () => {
+  const base = scratch();
+  const forbidden = scratch();
+  const link = join(base, "link");
+  symlinkSync(forbidden, link);
+  assert.throws(() => generateRunCa({ runId: "r1", grants, baseDir: link, forbiddenRoots: [forbidden], openssl: fakeOpenssl() }), /inside/);
+  assert.deepEqual(readdirSync(forbidden), [], "the CA must not be written inside the forbidden root the symlink reaches");
+  rmSync(base, { recursive: true });
+  rmSync(forbidden, { recursive: true });
 });
 
 test("name constraints permit exactly the granted hosts and exclude every IP", () => {

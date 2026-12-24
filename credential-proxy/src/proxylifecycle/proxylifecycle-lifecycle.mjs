@@ -213,7 +213,10 @@ export async function startProxyLifecycle(opts = {}) {
     kind: "obsidian", enabled: opts.obsidian, noRoute: assertNoObsidianRoute, loadKeys: loadObsidianKeys, start: startObsidianSidecar,
   });
   let egress = null;
+  let fullTorn = false;
   const fullTeardown = async () => {
+    if (fullTorn) return;
+    fullTorn = true;
     assert(typeof teardown === "function", "the full teardown ends at the core teardown");
     assert(!egress || typeof egress.teardown === "function", "a started egress sidecar carries a teardown");
     await egress?.teardown();
@@ -223,8 +226,13 @@ export async function startProxyLifecycle(opts = {}) {
   };
   egress = await startEgressIfAsked(runDocker, opts, { storeDir, store, networkName, runId, started, internal, teardown: fullTeardown });
   installSignalTeardown(fullTeardown, opts);
-  await proveEgress(runDocker, opts.egressProbe, { network: networkName, store, teardown: fullTeardown, containerName });
-  await proveEgressLog(runDocker, opts, egress, { network: networkName, teardown: fullTeardown, store });
+  try {
+    await proveEgress(runDocker, opts.egressProbe, { network: networkName, store, teardown: fullTeardown, containerName });
+    await proveEgressLog(runDocker, opts, egress, { network: networkName, teardown: fullTeardown, store, started });
+  } catch (e) {
+    await fullTeardown();
+    throw e;
+  }
   const handle = proxyHandle({ store, runId, networkName, containerName, configDir, teardown: fullTeardown, github, githubRw: rw, obsidian, egress });
   assert(handle.network === networkName && handle.container === containerName, "the handle names this run's network and container");
   return handle;

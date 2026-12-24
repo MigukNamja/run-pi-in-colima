@@ -194,6 +194,22 @@ export function gatewayConfigLines(subnet, upstreamPort) {
   return lines;
 }
 
+function assertUniqueListeners(plans, config) {
+  assert(typeof config === "string" && config.length > 0, `the uniqueness gate reads the rendered config as text, got ${typeof config}`);
+  assert(Array.isArray(plans), `the uniqueness gate judges the listener plans it rendered, got ${typeof plans}`);
+  const listenNames = [...config.matchAll(/^listen (\S+)/gm)].map((m) => m[1]);
+  const dupeName = [...new Set(listenNames.filter((n, i) => listenNames.indexOf(n) !== i))][0];
+  if (dupeName !== undefined) {
+    const owners = plans.filter((p) => p.listenName === dupeName).map((p) => `'${p.name}'`).join(" and ");
+    throw new ProxyConfigError(`the listen name ${dupeName} is claimed by more than one listener${owners ? ` — by providers ${owners}` : ""}; rename the provider so every listen block keeps its own name`);
+  }
+  const bindPorts = [...config.matchAll(/^\s+bind \*:(\d+)/gm)].map((m) => Number(m[1]));
+  const dupePort = [...new Set(bindPorts.filter((p, i) => bindPorts.indexOf(p) !== i))][0];
+  if (dupePort !== undefined) {
+    throw new ProxyConfigError(`the bind port ${dupePort} is claimed by more than one listener — two bind lines on one port make the second fail or shadow the first; give each provider its own port in the store`);
+  }
+}
+
 export function haproxyConfig(store, keys, opts = {}) {
   assert(typeof store?.providers === "object" && store.providers !== null, `the config renders from a store carrying providers (got ${JSON.stringify(Object.keys(store ?? {}))})`);
   const plans = Object.entries(store.providers).map(([name, entry]) => listenerPlan(name, entry, keys));
@@ -205,6 +221,7 @@ export function haproxyConfig(store, keys, opts = {}) {
   if (opts.gateway) lines.push(...gatewayConfigLines(opts.gatewaySubnet, opts.gateway.port));
   lines.push("");
   const config = lines.join("\n");
+  assertUniqueListeners(plans, config);
   assert(!config.includes("undefined"), "no rendered line carries an undefined substitution");
   assert(
     Object.keys(store.providers).every((name) => config.includes(`listen p_${name.replace(/[^A-Za-z0-9_-]/g, "_")}`)),

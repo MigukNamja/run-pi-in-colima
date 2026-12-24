@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { chmodSync, readFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
-import { join, resolve, sep } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { VitoProxyError } from "./vitoproxy-shared.mjs";
 
 const HOST_LABEL = /^(?!-)[a-z0-9-]{1,63}(?<!-)$/;
@@ -61,12 +61,24 @@ function assertConstrained(openssl, cert) {
   if (!/Name Constraints/i.test(text)) throw new VitoProxyError("this openssl did not honour the CA name constraints; use OpenSSL 3 or a LibreSSL that supports nameConstraints in the config");
 }
 
+function realPathOf(path) {
+  assert(typeof path === "string" && path.length > 0, `the real-path check resolves ${JSON.stringify(path)}, and a placement check needs a path to resolve before it compares`);
+  try {
+    return realpathSync(path);
+  } catch (e) {
+    assert(e.code === "ENOENT" || e.code === "ENOTDIR", `the real-path check hit ${e.code} resolving ${JSON.stringify(path)}, and only a path that does not exist yet walks up to its nearest existing ancestor`);
+    const parent = dirname(path);
+    if (parent === path) return resolve(path);
+    return join(realPathOf(parent), basename(path));
+  }
+}
+
 function assertOutside(dir, forbiddenRoots) {
   assert(typeof dir === "string", `assertOutside checks ${typeof dir}, and generateRunCa hands it the directory the CA is about to live in`);
   assert(Array.isArray(forbiddenRoots), `assertOutside checks against ${typeof forbiddenRoots}, and callers hand it the roots the CA must never sit inside`);
-  const real = resolve(dir);
+  const real = realPathOf(dir);
   for (const root of forbiddenRoots) {
-    const r = resolve(root);
+    const r = realPathOf(root);
     if (real === r || real.startsWith(r + sep)) throw new VitoProxyError(`CA directory ${real} is inside ${r}`);
   }
 }

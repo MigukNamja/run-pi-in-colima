@@ -75,10 +75,10 @@ test("commitgate: all fourteen classification tests are tagged — every one spa
   assert.equal((fail.match(/\{ skip: tsxSkip \}/g) ?? []).length, 7, "all seven failure tests tagged");
 });
 
-test("skilltool: exactly the six execute-matrix tests are tagged — the grep-level tests run regardless", () => {
+test("skilltool: exactly the seven execute-matrix tests are tagged — the grep-level tests run regardless", () => {
   const src = readFileSync(resolve(ROOT, "payload", "skilltool.test.mjs"), "utf8");
   const tagged = src.match(/^test\("[^"]+", \{ skip: tsxSkip \}/gm) ?? [];
-  assert.equal(tagged.length, 6, "six tagged");
+  assert.equal(tagged.length, 7, "seven tagged");
   for (const line of tagged) assert.match(line, /execute matrix:/, "only the execute matrix spawns tsx");
   for (const name of [
     "the shim is never host-mirrored",

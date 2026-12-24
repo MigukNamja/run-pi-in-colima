@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import http from "node:http";
-import { appendFileSync } from "node:fs";
-import { join } from "node:path";
-import { logRecord } from "./vitoproxy-egresslog.mjs";
+import { egressRecord, logRecord } from "./vitoproxy-egresslog.mjs";
 import { refuse, relay, stripClientHeaders, RELAY_IDLE_MS } from "./vitoproxy-forward.mjs";
 
 const TARGET = /^[A-Za-z0-9.-]+:[0-9]{1,5}$/;
@@ -21,11 +19,7 @@ export function createHostRoute({ name, path, onlyReason, maxBytes, target, logD
   const { host, port } = target;
   assert(typeof host === "string", `createHostRoute relays to ${typeof host}, and the route's target comes from a parsed host:port`);
   assert(Number.isInteger(maxBytes), `createHostRoute bounds bodies at ${maxBytes} bytes, and a bound that is not a whole number would let a body past the check that compares against it`);
-  const record = (line) => {
-    assert(typeof line === "string", `record appends ${typeof line}, and logRecord renders each egress entry as a line of JSON`);
-    assert(line.length > 0, `record appended an empty line, and a blank entry would file nothing in the access log`);
-    return appendFileSync(join(logDir, logFile), `${line}\n`);
-  };
+  const record = egressRecord({ logDir, file: logFile });
   return http.createServer((req, res) => {
     const log = (status, bytes) => {
       assert(Number.isInteger(status), `log files status ${status}, and every entry this route logs carries a 403 or the relay's own status`);
