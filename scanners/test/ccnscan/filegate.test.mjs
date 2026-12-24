@@ -1,10 +1,3 @@
-/**
- * #657: the file ceiling at the gate — the ceiling is absolute and reads no
- * record; a change that carries a file past it (or touches one already past it)
- * has to land that file at or under the soft cap of 200; the whole tree stays
- * clean under the gate's exact command; and the mirror's filelength step passes
- * a clean tree, fails a planted offender and never skips.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

@@ -1,6 +1,3 @@
-/**
- * #888: a repair session buys its task from the refusal itself — the repair text and output reach the prompt, a blind refusal buys no session, a ticket attempt's note never rides along
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applySyncOutcome } from "../../src/afkoutcome.mjs";

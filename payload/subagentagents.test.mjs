@@ -1,9 +1,3 @@
-/**
- * Seam: .sandcastle/.pi/extensions/subagent/agents.ts — the registry rules the
- * subagent tool's refusals depend on: the two discovery scopes and the walk-up,
- * the frontmatter contract, the file-selection and skip rules, the non-fatal
- * failure paths, same-name collision precedence, and formatAgentList.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

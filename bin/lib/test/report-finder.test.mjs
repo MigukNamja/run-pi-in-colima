@@ -1,8 +1,3 @@
-/**
- * #527: the repowise finder — the REPORT_REPOWISE override, the PATH
- * branch, the pinned venv copy, and the empty resolution that skips the
- * health steps instead of failing the report.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

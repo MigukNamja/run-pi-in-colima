@@ -1,8 +1,3 @@
-/**
- * Seam: afkparkflow's startup relabel (#821) — an open ticket labeled ready-for-agent that still has an unlanded
- * afk/parked/<n> is relabeled ready-for-human with one explanatory comment; relabel first, comment second, so a
- * failed relabel never posts and a settled ticket is never touched again.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BRANCH, fixture, fakeGh, fakeRun, runQ } from "../afkqueue/afkqueue-helpers.mjs";

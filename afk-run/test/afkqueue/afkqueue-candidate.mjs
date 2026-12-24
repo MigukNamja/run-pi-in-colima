@@ -1,8 +1,3 @@
-/**
- * Seam: the landing candidate's fixtures — the record/artifact readers, the
- * once-red shape gate, the host suite gate that counts executions, and the
- * census sandbox that routes probe/candidate output by branch name.
- */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PROBE_GREEN_OUTPUT, PROBE_RED_OUTPUT, replaySandbox } from "./afkqueue-probe.mjs";

@@ -1,6 +1,3 @@
-/**
- * AFK_MAX_MINUTES: the time budget ends the invocation between sessions, after a failure, before an absorb, and falls back on junk
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {

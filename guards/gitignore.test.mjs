@@ -6,19 +6,6 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { copyProxyFamily } from "../harness/lib/proxymodules.mjs";
 
-/**
- * Seam: #373 — phase_key_gate (bin/lib/keygate.sh) appends its entries to
- * .sandcastle/.gitignore whenever absent, and that file is TRACKED, so an
- * entry missing from the committed copy makes every bin/init-repo.sh run
- * dirty the tree — a standing blocker of the end-of-run sync merge (the #187
- * shape). This pin proves the committed file is a fixed point of the real
- * phase's appends, the same guarantee bin/lib/image/test/dockerignore.test.mjs gives the
- * two .dockerignore files (which is why #291 and #373 are the same class
- * landing twice). The fixture copies the committed file from the working
- * tree — never an embedded copy — into a throwaway repo and runs the real
- * phase. The appends are unconditional (the -afk names are entries, not a
- * mode branch), so one run covers both slices.
- */
 const ROOT = resolve(import.meta.dirname, "..");
 const MODULE = resolve(ROOT, "bin", "lib", "keygate.sh");
 const TRACKED = resolve(ROOT, ".sandcastle", ".gitignore");

@@ -1,9 +1,3 @@
-/**
- * Seam: .github/scripts/test/verifylocal-healthbin.test.mjs — how the health step finds its repowise: an
- * executable REPOWISE_BIN replaces the PATH search and the pinned venv is never
- * consulted, and the pinned-venv fallback runs $HOME/.local/repowise-venv/bin when PATH
- * has none (#536). Since #682 the found tool runs both invocations — ratchet, then floor.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

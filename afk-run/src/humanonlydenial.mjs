@@ -1,26 +1,4 @@
 #!/usr/bin/env node
-/**
- * Seam: a session transcript -> the write the human-only lock refused (#698).
- *
- * The mount (humanonlymounts.mjs) is the wall; this module is the evidence
- * that the wall fired, read from the session's own transcript. It answers one
- * question for the queue: did this session try to write a locked path and get
- * a mount refusal back? It returns the repo-relative path, or `null`.
- *
- * Evidence must be causally tied, never guessed: a `toolResult` carrying a
- * mount-refusal token AND a locked target, correlated by call id with the
- * `toolCall` that itself addressed a locked target, and either errored or
- * mutation-shaped (a denial a command swallowed with `|| true` still counts).
- * A successful read that merely quotes the error, an errored call that never
- * addressed the target, and a result with no matching call are all ambiguous —
- * they return `null` and the ordinary failure classification stands.
- *
- * The `attempts` fallback exists for one case only: a run that rejected before
- * any transcript was readable, where the runner still saw the tool calls. It
- * requires a write-shaped call naming a locked target; the queue applies it
- * only to a rejection that is the session going silent, never to an
- * infrastructure failure (an attempt is not proof the wall fired).
- */
 import { strict as assert } from "node:assert";
 import { SANDBOX_ROOT } from "./humanonlymounts.mjs";
 

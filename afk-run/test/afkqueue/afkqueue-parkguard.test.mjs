@@ -1,7 +1,3 @@
-/**
- * Seam: the park guards (#821) — a parked ref that already exists, a worktree holding afk/staging, or a foreign ticket on
- * the strand each refuse the park with staging, the ref and the journal untouched; the first also stops the night.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

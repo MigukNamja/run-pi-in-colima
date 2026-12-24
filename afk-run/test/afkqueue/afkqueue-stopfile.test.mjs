@@ -1,6 +1,3 @@
-/**
- * Seam: the AFK stop file (#855) — `.sandcastle/afk.stop` makes the queue finish the ticket in flight and start no further session; a file already present at launch refuses the run.
- */
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";

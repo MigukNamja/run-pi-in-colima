@@ -1,7 +1,3 @@
-/**
- * #513: churn footnotes — the commit-count note on a moved-or-split file
- * and the iterative work that correctly stays unfootnoted.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

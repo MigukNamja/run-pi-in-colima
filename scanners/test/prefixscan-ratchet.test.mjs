@@ -1,7 +1,3 @@
-/**
- * Seam: scanners/src/prefixscan.py (#842) — the baseline ratchet, the rebaseline
- * refusals and the stable, read-only output.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

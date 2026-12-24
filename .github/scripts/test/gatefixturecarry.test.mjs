@@ -1,9 +1,3 @@
-/**
- * Seam: .github/scripts/test/gatefixturecarry.mjs copyGateFixtures() — a relative require a carried
- * gate script makes must itself be carried, or a fixture tree whose child is handed that script
- * through NODE_OPTIONS dies at --require, and the run reports a missing TAP summary rather than the
- * module that was never copied.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

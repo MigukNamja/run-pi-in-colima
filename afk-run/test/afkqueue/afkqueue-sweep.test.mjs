@@ -1,6 +1,3 @@
-/**
- * the sweeps: empty repair and absorb retries that land without a session, the exit sweep closing a landed strand, stranded startup and the stale staging branch
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";

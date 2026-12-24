@@ -1,9 +1,3 @@
-/**
- * Seam: afkqueue's per-session boundary behind AFK_GATE_STAGING (#823) — with
- * the flag on a session is gated as a candidate over the pinned main, so a
- * dirty host tree or a moved main never stops the night; the one end landing
- * runs from the exit funnel.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runCaptured } from "../../../harness/lib/runcaptured.mjs";

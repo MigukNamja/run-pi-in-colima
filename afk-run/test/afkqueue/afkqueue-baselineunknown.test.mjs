@@ -1,6 +1,3 @@
-/**
- * unknown baselines: killed runs retry once, a second unknown is red with the retry said out loud, a green retry stands, and the census parses the mirror's transcript
- */
 import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";

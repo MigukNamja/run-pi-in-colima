@@ -1,8 +1,3 @@
-/**
- * Seam: the fake gh the queue loop runs against — every subcommand the queue
- * can spawn answers from one in-memory tracker (issues, blockers, states,
- * failures), and fakeRun/agentSession stand in for the agent session.
- */
 const ghFlag = (args, name) => {
   const i = args.indexOf(name);
   return i >= 0 ? args[i + 1] : null;

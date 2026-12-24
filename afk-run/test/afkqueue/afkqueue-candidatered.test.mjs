@@ -1,6 +1,3 @@
-/**
- * candidate failures: container-only is noted and the night starts, host-side red stops before any session, the recorded pass is reused for unchanged keys
- */
 import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";

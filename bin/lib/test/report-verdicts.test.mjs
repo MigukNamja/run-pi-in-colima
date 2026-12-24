@@ -1,9 +1,3 @@
-/**
- * The run's verdict mapping (#423): the failing suite's TAP counts, the
- * health gate's pass/fail/skip exits, the unresolvable-base skip, repowise
- * health and the complexity gate failing the run on their own, and --only
- * narrowing.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

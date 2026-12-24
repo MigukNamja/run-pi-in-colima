@@ -1,8 +1,3 @@
-/**
- * record_advisor_outcome: the package's JSONL shape at the package's
- * path (adviceHash stable across adviceIds, the 32-byte salt), the
- * refusals, the advisor.json switch, and the oversized-log rotation.
- */
 
 import { after, test } from "node:test";
 import assert from "node:assert/strict";

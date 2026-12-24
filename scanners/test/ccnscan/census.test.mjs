@@ -1,23 +1,3 @@
-/**
- * Seam: scanners/src/ccnscan.py — the per-function complexity census (#622), and
- * the scanners/src/ccnscanlib package its entry resolves from its own directory.
- *
- * The census answers a question no other gate in this repo asks: how many
- * decisions does ONE function make. docs/architecture/gates.md's `complexity`
- * row measures the module graph — cycles, fan-out, depth — and never looks
- * inside a body, so a 49-branch function and a 3-branch one are the same
- * module to every gate that ships.
- *
- * The fixtures pin the definition, not an implementation: one decision point
- * per `if` / `for` / `while` / `catch` / `case` / `&&` / `||` / `??` / ternary,
- * plus `-a`/`-o` inside bash `[[ ]]`; length is the extent from the signature
- * to the closing brace; and anything the tokenizer cannot decide (comments,
- * strings, templates, regex literals, substitutions, heredoc bodies) is opaque
- * rather than guessed. A scanner that reads a `}` inside a string as the end
- * of a body reports a 3-line logging function at CCN 66 — the older throwaway
- * probe in #622's history did exactly that, which is why the fixtures below
- * lean so hard on quoting.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

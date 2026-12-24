@@ -1,11 +1,3 @@
-/**
- * Seam: afkqueue's write-denial classification (#698) — a session whose write
- * to a declared human-only path was refused is a BLOCKED ticket, never a
- * failed or rejected one. The evidence is the session transcript's toolResult
- * (plus, for a run that rejected before the transcript was readable, the
- * attempted call itself). The ticket stays open, the queue picks the next one,
- * and the summary counts a skip.
- */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";

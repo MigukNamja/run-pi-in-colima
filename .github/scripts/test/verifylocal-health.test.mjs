@@ -1,10 +1,3 @@
-/**
- * Seam: .github/scripts/test/verifylocal-health.test.mjs — the health step's repowise boundary: VERIFY_HEAD
- * selects the rev the step judges over the merge-base, a red verdict refuses the run, a
- * missing repowise skips loudly on any host, and a set-but-missing REPOWISE_BIN is
- * authoritative (#525, #536). Since #682 the step is two invocations: the ratchet
- * (worsened at high) first, then the touched-file floor (introduced at medium).
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

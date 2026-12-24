@@ -1,17 +1,3 @@
-/**
- * Seam: afk-run/src/humanonlymounts.mjs — the read-only lock the AFK sandbox
- * mounts over the human-only image path set (#698).
- *
- * The mount set is derived from `.github/scripts/human-only-paths.json` and
- * nothing else, so a widened list locks a new path with no second edit; the
- * surface covers the whole declared area — an existing file, a new file inside
- * a fully declared directory, a delete, and either end of a rename — because a
- * mount that only pins file bytes leaves the directory writable.
- *
- * The mount list and the provider wrapper are pinned beside this file, in
- * humanonlymounts-wiring.test.mjs; the transcript-classification arm lives in
- * humanonlymounts-denial.test.mjs.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

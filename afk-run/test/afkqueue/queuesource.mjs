@@ -1,6 +1,3 @@
-/**
- * Seam: the queue loop's source files as one reading — the entry plus every afkq-* module, for the suites that pin source text.
- */
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 

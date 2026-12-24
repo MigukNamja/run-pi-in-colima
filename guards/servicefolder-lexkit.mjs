@@ -1,11 +1,3 @@
-/**
- * Service-folder family kit — the import-lexing layer of the interface
- * derivation.
- *
- * These classifiers turn a tracked source's text into the consumer
- * relationships the surface derivation attributes; anything they cannot
- * classify is asserted loudly, never guessed.
- */
 
 import assert from "node:assert/strict";
 

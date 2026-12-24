@@ -1,11 +1,3 @@
-/**
- * Which base a merge is judged against. A merge that brings the base branch in
- * already carries that branch's history, so the change the ceiling reads is what
- * the branch adds on top of MERGE_HEAD — not what both sides added since they
- * parted, which would charge a branch with the base's own edits. A merge of
- * anything else keeps the fork point, and a branch that grew a file itself is
- * judged on it either way.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

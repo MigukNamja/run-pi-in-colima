@@ -1,10 +1,3 @@
-/**
- * Seam: bin/modelsup.sh with its bin/lib/modelsuplib topic modules — the
- * supervisor's fixture harness. Everything environment-shaped the wrapper
- * reaches for is injected here: the clock, sleep, the notifier, the probe and
- * the start command, so the suites run with no Mac, no launchd, no osascript
- * and no model present.
- */
 
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync, chmodSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,6 +6,7 @@ import { spawn, spawnSync } from "node:child_process";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..", "..");
 export const ENTRY = join(ROOT, "bin", "modelsup.sh");
+const MODESUP_LIB = join(ROOT, "bin", "lib", "modelsuplib");
 
 export const writeScript = (path, body) => {
   writeFileSync(path, `#!/bin/sh\n${body}\n`);
@@ -105,8 +99,10 @@ export const harness = (dir, options = {}) => {
   return { dir, work, clockPath, notices, delays, env };
 };
 
-export const run = (env, service = "splash", timeout = 60000) =>
-  spawnSync("bash", [ENTRY, service], { env, encoding: "utf8", timeout });
+export const run = (env, service = "splash", timeout = 60000) => {
+  if (!existsSync(MODESUP_LIB)) throw new Error("bin/lib/modelsuplib is gone — bin/modelsup.sh sources its topic modules from there (libcoveragemap row pins this path)");
+  return spawnSync("bash", [ENTRY, service], { env, encoding: "utf8", timeout });
+};
 
 export const spawnWrapper = (env, service = "splash") => spawn("bash", [ENTRY, service], { env });
 

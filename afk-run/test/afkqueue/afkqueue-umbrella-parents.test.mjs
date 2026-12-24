@@ -1,7 +1,3 @@
-/**
- * Seam: umbrella parents settled when a child changes (#1001) — the upward walk closes an umbrella with its last child,
- * reopens it when a child comes back, and leaves unlinked, held and unlabelled tickets alone.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { settleParentsOf, parentOf } from "../../src/afkq/afkq-parents.mjs";

@@ -1,9 +1,3 @@
-/**
- * The ingest contract: the repowise stub's argv law (#512), the failed
- * ingest's estimated-basis fallback with its named log (#476), and the
- * --only health run that keeps the estimated basis when nothing was
- * ingested.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

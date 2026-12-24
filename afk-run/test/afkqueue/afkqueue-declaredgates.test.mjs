@@ -1,9 +1,3 @@
-/**
- * Seam: the one gate record the generated launcher hands runQueue — a launch
- * driven by a record covering the whole vocabulary runs every gate the record
- * declares, and a key the vocabulary does not declare, or a gate passed beside
- * the record, refuses the launch instead of dropping the gate.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";

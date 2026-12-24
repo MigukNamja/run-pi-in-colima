@@ -1,12 +1,3 @@
-/**
- * Dockerfetch family — the tool-baking step's install behavior.
- *
- * Run against the stubbed network and the served payloads: direct retries
- * ride out a 5xx flap without touching api.github.com, an exhausted direct
- * path falls back to the API asset route serving the same bytes, both paths
- * dying names the asset, the tag and both URLs, and every digest or
- * upstream-checksum mismatch fails the build with nothing partial installed.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

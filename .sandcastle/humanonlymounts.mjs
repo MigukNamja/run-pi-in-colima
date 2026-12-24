@@ -1,29 +1,4 @@
 #!/usr/bin/env node
-/**
- * Seam: `.github/scripts/human-only-paths.json` -> the AFK sandbox (#698).
- *
- * The human-only image path set is the lock's only source: the declared paths
- * are read from that file, and the host tree's copies are bind-mounted
- * read-only over the paths the session sees. Nothing is hard-coded,
- * so a widened list locks a new path with no second edit.
- *
- * The mount set covers the whole declared surface, not just file bytes: a
- * directory whose entire tracked content is declared is locked as a directory,
- * so a NEW file inside it is unwritable too. An undeclared tracked file in
- * that directory decomposes it back to per-file mounts — the lock never widens
- * on its own. A declared path missing from the host tree refuses the sandbox
- * rather than mounting nothing (fail closed).
- *
- * The lock is a static mount list built from the host tree, not from the
- * session worktree: sandcastle resolves user mounts once at `docker()`
- * construction and only mounts the worktree, so the worktree path does not
- * exist yet and cannot be named. The declared paths are human-only — no
- * session may change them — so the host copy is the authoritative content and
- * the read-only bind shadows the worktree's writable copy at the same sandbox
- * path. The dependency's provider keeps its `create` closed over its own mount
- * list, so a wrapper cannot add mounts per create; extending the options the
- * provider is built from is the one extension point it offers.
- */
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";

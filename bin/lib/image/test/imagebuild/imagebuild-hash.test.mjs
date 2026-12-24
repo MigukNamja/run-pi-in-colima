@@ -1,9 +1,3 @@
-/**
- * The imagebuild family's hash-contract sibling: the GOLDEN sha256 formula
- * and its sha256sum fallback (a drift would force every user's images to
- * rebuild), the loud no-input refusal, #153's launch-side-state boundary
- * (the pi-state files are never a hash or image input) and the hash write.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

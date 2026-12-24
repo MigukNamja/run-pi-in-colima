@@ -1,12 +1,3 @@
-/**
- * Dockerfetch family kit — the Dockerfile text machinery.
- *
- * `renderDockerfile` renders both Dockerfiles through the real render path
- * (bin/lib/slice/render.sh + imagebuild.sh + seamcontract.sh); the extract helpers
- * cut the ghfetch helper and the RUN steps out of the rendered text, and the
- * specialize helpers rewrite a fragment's stage paths and digest pins so a
- * suite can execute it against the stubbed network.
- */
 
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";

@@ -1,8 +1,3 @@
-/**
- * #347/#337 stage 2: the supply gate (declared names, lazy extraction,
- * ambient-only silence) and the valued gate (migration remedy, both-copies
- * refusal, off-vocabulary refusals, names-only pass).
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

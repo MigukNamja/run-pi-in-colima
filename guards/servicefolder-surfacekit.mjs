@@ -1,11 +1,3 @@
-/**
- * Service-folder family kit — the real-tree surface cache and the README
- * Interface-section readers.
- *
- * `serviceSurfaces()` derives every shipped folder's surface once per
- * process; the section readers pin the contract prose to the derived
- * demands and fail naming what moved.
- */
 
 import assert from "node:assert/strict";
 

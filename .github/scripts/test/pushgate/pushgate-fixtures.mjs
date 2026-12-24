@@ -1,25 +1,3 @@
-/**
- * Seam: .github/scripts/test/pushgate/pushgate-fixtures.mjs — the shared fixture for pushgate-hook, pushgate-blocks and pushgate-misc: with no hosted CI (#413, #416, #1197) the push is the repo's
- * enforcement boundary. .githooks/pre-push delegates to
- * .github/scripts/verify-local.sh --strict for the comment gate, the secret
- * scan, the complexity baseline and the change-scoped suite, for every
- * committer, and blocks on any of them refusing — including when a tool is
- * simply missing, since no runner will pick the check up afterwards. The
- * suite's scoped-vs-whole-tree choice is the planner's one-line answer
- * (.github/scripts/domains.mjs plan --fallback-all): exactly
- * `scoped` on exit 0 narrows the run to the touched domains, and anything
- * else — a non-zero exit, a malformed answer, a spawn failure, a merge base
- * that will not resolve — runs the whole tree, never a skip.
- * These tests drive the hook as git does, through stdin, over a throwaway
- * repo with stub tools and a fixture manifest, so the assertions are about
- * which steps run, in which order, what the planner selects, and what a
- * human is told when one refuses. The fixture's PATH is sanitised to the
- * stub bin plus a fixture dir that symlinks the node running the test
- * (#463): the comment step invokes bare node, so the interpreter under test
- * must be the one the gate finds, without dragging in the node binary's own
- * directory or /usr/local/bin — either would leak a system-installed
- * gitleaks (image-baked since #497) into the missing-tool simulations.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

@@ -1,8 +1,3 @@
-/**
- * #334: env_refuse_proxy_provider_env_entries — valued and empty provider
- * lines, the keyless sentinel, and the half-migration/remedy verdicts over
- * models.json custody.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,24 +1,4 @@
 #!/usr/bin/env node
-/**
- * Seam: the guard-deletion gate (#2236) — a commit that deletes a *.test.mjs
- * file or any file under guards/ must make each deletion conscious: the
- * message names the deleted path by basename, or carries the acknowledgment
- * trailer Removes-guard: <path>: <reason>, the Soft-limit trailer's precedent
- * (scanners/src/ccnscanlib/softscan.py). Two layers, one checker:
- * .githooks/prepare-commit-msg runs `check --staged --message-stdin` for agent
- * commits (the PI_CODING_AGENT marker decides; git hands the final message to
- * this hook only for a -m/-F/merge/squash source, so an editor commit's
- * template source is exempt here and the push layer judges it). A merge in
- * progress is judged against what its resolution introduces, so a deletion the
- * merge inherits from the merged branch — already acknowledged in that
- * branch's own commit — is not re-judged at the merge, and
- * .githooks/pre-push runs `check --base REF --head HEAD` over the pushed range
- * for every committer, each non-merge commit judged against its own message.
- * Fail-closed: an unresolvable ref, an empty message or a git failure is a
- * refusal, never a skip. Exit 0 clean; 1 every unacknowledged deletion named,
- * with the rule and the escapes; 2 usage or internal error.
- * Pin: guards/guarddeletion.test.mjs.
- */
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";

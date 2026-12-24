@@ -1,10 +1,3 @@
-/**
- * The real launcher preflight family over the fully provisioned fixture: the
- * AFK and TUI launchers' --preflight OK lines, the retired Tailscale credential
- * gate gone (#1332), the probe refusal's byte-identity with a direct
- * launcher_preflight, the combines-with-nothing refusals, help staying help,
- * and the doctor wrap.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,10 +1,3 @@
-/**
- * Seam: .github/scripts/zanitysem.mjs — the commit-time semantic pass, the one model layer that
- * runs on every commit. It embeds only the files the commit stages, keeps zanity's own exclude
- * list out of the argv, points the vector store outside the snapshot it is thrown away with, and
- * reports: an unavailable server, a dead run or a timeout is a loud SKIP and exit 0, because a
- * model layer never refuses a commit.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

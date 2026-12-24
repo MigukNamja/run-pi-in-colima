@@ -1,8 +1,3 @@
-/**
- * Seam: bin/lib/test/gitleakspin-stubs.mjs — the network stubs and sandbox assets the gitleakspin
- * families share: the curl and gh stubs with their hang/fail/limited modes, the sha256
- * helper, and the sandbox's tui.mts/main.mts, Dockerfile pair, entrypoint and models.json.
- */
 
 import { createHash } from "node:crypto";
 import { tplSha } from "../../../harness/lib/tplsha.mjs";

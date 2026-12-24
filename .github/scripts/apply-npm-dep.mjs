@@ -1,26 +1,4 @@
 #!/usr/bin/env node
-/**
- * Seam: the npm-class apply step (#1446) — one apply command per dependency
- * class, and this is the npm half. npm dependencies apply inside the sandbox:
- * the credential proxy's npm route is GET-only and tarball fetches are GETs,
- * so `npm install <name>@<spec>` takes package.json and the lock here, then
- * the suites judge the result. The move is reversible by construction — the
- * command refuses to start on a dirty manifest or lock, and its failure path
- * names the exact revert.
- *
- * The dependency-surface ruling still holds over the outcome: the lockfile
- * edit is what .github/scripts/dependency-surface.json watches, so an apply
- * lands through a human ticket and an unattended session's commit carrying it
- * is refused at the hook, whatever AFK_HUMAN_ONLY says. This command moves
- * one pin for that ticket; it is not a provisioning script.
- *
- * Interface:
- *   node .github/scripts/apply-npm-dep.mjs <name>@<spec> [--npm BINARY]
- *   0 — installed, lock updated, suites green
- *   1 — a refusal: dirty manifest or lock, a failed install, a resolved
- *       version that is not the exact version asked for, or red suites
- *   2 — usage
- */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";

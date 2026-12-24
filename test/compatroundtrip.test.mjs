@@ -9,30 +9,6 @@ import { renderDockerfile } from "../harness/lib/compatrender.mjs";
 import { CANARY, ERA_MODEL_REF, LAUNCHERS, PROVIDERKEYS, ROOT, SHIPMANIFEST, eraScaffoldFile, fixtureEnvBytes, sh } from "../harness/lib/compatenv.mjs";
 import { existAll } from "../harness/lib/existprobe.mjs";
 
-/**
- * Seam: ticket #316 — offline backward-compatibility contract. The checked-in
- * fixture (harness/fixtures/compatroundtrip, see its PROVENANCE.md) is the
- * rendered-artifact set this repo's installer wrote at pinned commit
- * 066e1e5c61a79365496a62b7a9b812f4c43aba6d (the version axis — the repo has
- * no tags). The current installer re-provisions a materialized copy fully
- * offline (--skip-build, docker/npm neutralized on PATH) and the suite
- * asserts the result is consumable: the launcher preflight matrix passes as
- * bin/tui.sh runs it, the host-owned .env is byte-preserved, the models
- * baseline is read not clobbered, shipped libraries are current, and the old
- * Dockerfile/launcher shapes upgrade in place. A second run mutates the
- * fixture the way an old version would have written it and must fail with
- * the reason named.
- *
- * The fixture borrows the checkout's node_modules (the offline harness
- * neutralizes npm, so it cannot install its own). That directory is shared
- * with the sandbox through the bind mount, so it routinely holds the HOST's
- * esbuild platform while the test runs under the sandbox's node: a plain
- * symlink then trips the installer's wrong-platform repair, which needs npm
- * and dies. The borrow is therefore a per-package link farm whose @esbuild
- * family always carries a directory for the running platform (the real one
- * when the host installed a matching toolchain, a stub otherwise) — the
- * platform gate is not this seam's subject, the offline upgrade is.
- */
 
 function assertInstallRan(run) {
   assert.equal(

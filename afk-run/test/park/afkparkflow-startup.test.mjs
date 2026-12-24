@@ -1,6 +1,3 @@
-/**
- * #989: reconcileParkedStartup and landParkedReporting outcomes, plus the announce relabel failure, on real git fixtures
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";

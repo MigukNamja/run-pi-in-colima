@@ -1,8 +1,3 @@
-/**
- * Seam: .github/scripts/zanity-ratchet.mjs — the baseline may only shrink by finding id against the
- * merge-base: growth is refused, a pure rename passes, a rename plus a new finding is refused, and a
- * changed tools.list pin exempts nothing (#1477).
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

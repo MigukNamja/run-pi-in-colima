@@ -1,8 +1,3 @@
-/**
- * Seam: afkqueue's park-at-boundary-refusal (#710) — a session whose OWN commits are unlandable (untraceable or
- * capability) is moved off afk/staging onto afk/parked/<ticket> by a journaled ref move, so the next ticket lands.
- * Every other kind, and every verdict but "own", leaves the strand where it is.
- */
 import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";

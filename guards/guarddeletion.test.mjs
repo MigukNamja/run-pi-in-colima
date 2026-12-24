@@ -1,14 +1,3 @@
-/**
- * Seam: .github/scripts/guarddeletiongate.mjs and its two hook layers (#2236) —
- * the cdbd3d1bb scenario pinned: a staged deletion of a guard test whose
- * message names nothing is refused, naming the file, the rule and the escapes;
- * the Removes-guard: <path>: <reason> trailer and a message carrying the
- * basename both allow; an unjudged file deletes silently; a rename is not a
- * deletion; the push layer judges each non-merge commit of the range against
- * its own message and skips merge resolutions; and the wiring — both hooks
- * name the gate, prepare-commit-msg is executable, marker-gated and exempts
- * the editor's template source, and comment-gate's resolver names it.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

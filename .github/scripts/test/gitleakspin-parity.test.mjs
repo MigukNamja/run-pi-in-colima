@@ -1,10 +1,3 @@
-/**
- * Seam: the gitleaks pin. bin/lib/gitleakspin.sh is the canonical source; the
- * commit hook, both container templates and the image build must carry the
- * same version and both checksums, and a bump that misses one site fails here
- * naming that site. Split out of citestjob.test.mjs, which pins the CI job's
- * suite-log verdict.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

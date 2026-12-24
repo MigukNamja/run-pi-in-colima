@@ -1,14 +1,3 @@
-/**
- * Seam: .sandcastle/.pi/extensions/advisor — the shipped advisor
- * extension's owner suite. This entry keeps the registration pins: the
- * two advisor tools with the session_start advisor-tools activation and
- * the before_agent_start section hook, and /advisor-models as the one
- * command. The topic siblings continue the family
- * (advisortool-helpers.mjs is the sandboxed-module harness,
- * advisortool-registries.mjs the stream/model fakes,
- * advisortool-drivers.mjs the pi/event/command drivers): consult,
- * followup, outcomes, section, executor, picker, picker-guards, e2e.
- */
 
 import { after, test } from "node:test";
 import assert from "node:assert/strict";

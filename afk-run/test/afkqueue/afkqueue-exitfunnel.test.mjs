@@ -1,6 +1,3 @@
-/**
- * the exit funnel: tracker failures leave the refusal record as the floor, merged strands close at startup, failing comments and closes stay diagnosed
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {

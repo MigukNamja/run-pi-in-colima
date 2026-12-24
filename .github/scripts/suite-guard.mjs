@@ -1,19 +1,4 @@
 #!/usr/bin/env node
-/**
- * Seam: the one renderer for what every `node --test` invocation in the suite
- * carries — the per-test deadline and the whole NODE_OPTIONS string (reporters
- * strip, tap reporter, egress preload, file trace, owner preload), in a fixed
- * order. Consumers:
- * scripts/test-parallel.mjs (npm test's two shards), .github/scripts/domains.mjs
- * (the verify suite step's executor and the contract group) and this module's
- * CLI (package.json's coverage and complexity wrappers). The deadline rides
- * each rendered argv because node refuses --test-timeout in NODE_OPTIONS
- * (exit 9, no TAP); the preload rides `NODE_OPTIONS --require`, composed after
- * the reporters strip so the #535 TAP pins stay green. A deadline kill reports
- * failureType testTimeoutFailure and `# cancelled` with `# fail 0` — the `not ok`
- * line still reds suite-log-verdict.sh. Pins: .github/scripts/test/suiteguard.test.mjs,
- * test/netguard.test.mjs.
- */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";

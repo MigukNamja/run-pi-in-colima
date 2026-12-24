@@ -1,19 +1,3 @@
-/**
- * Seam: .github/scripts/human-only-paths.json + .github/scripts/humanonlygate.mjs —
- * the human-only image path set (#651) pinned to the live tree in both
- * directions. The set declares the paths a session may not author (the image
- * definitions and their templates, the build machinery and smoke batteries, the
- * two image pins) with the reason per path; the pin fails when a declared path
- * stops existing, and when the image renderer consumes a bin/lib/slice/tpl template the
- * set stops naming — the same one-registry discipline guards/gatesmap.test.mjs
- * applies to the enforcement inventory. The checker behind the gate's two layers
- * (.githooks/pre-commit for agent commits by the PI_CODING_AGENT marker, the
- * boundary's image-ownership gate in afk-run/src/afksync.mjs's LANDING_GATES) is
- * exercised against fixture repos: a touched path refuses naming the path, the
- * ruling and the escapes; a clean diff passes; a missing input or an unparseable
- * diff is a refusal, never a skip; a plain terminal commit is exempt,
- * and --no-verify stays git's own escape, named, never reimplemented.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

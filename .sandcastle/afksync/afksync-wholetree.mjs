@@ -49,17 +49,6 @@ export function captureTopUpLines({ branch, why, gate }) {
   );
 }
 
-/**
- * The reuse-path capture top-up (#663): a fresh recorded pass may
- * skip the suite's verify run, never the capture — when the judged tree's own
- * capture record is missing, stale, or foreign, the reuse runs the capture
- * steps (dependency install, then the suite re-run under NODE_V8_COVERAGE,
- * then the lcov conversion) in a throwaway worktree of its own, so the
- * coverage gate always scores this tree's own basis. A capture that fails
- * refuses (kind "suite") — never a pass, never a silent skip. A gate that
- * declares no capture step has nothing to top up: the capture-less reuse
- * stands and the coverage gate refuses it measured-only.
- */
 
 export async function reuseCaptureTopUp({ root, tree, branch, hostBranch, gate, keys, out, commit = null }) {
   assert(typeof tree === "string" && tree.length > 0, `the top-up first asks whether THIS tree's capture record is fresh, and the record is keyed by the tree, so an empty tree would judge no capture record at all`);

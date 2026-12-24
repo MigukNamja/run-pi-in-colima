@@ -1,10 +1,3 @@
-/**
- * Seam: .github/scripts/test/verifylocal-healthfloor.test.mjs — the health step's touched-file floor
- * (#682): the floor judges only what the range touches and still
- * survives at the head ref, so a file's pre-existing medium finding refuses a run that
- * edits it. A finding lands with its file:line, deletions never materialize, an empty
- * touched set skips the floor, a range over 300 files skips the ratchet and the floor runs in batches of 300, and the caller's real index is untouched.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

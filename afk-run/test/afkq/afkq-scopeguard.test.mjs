@@ -1,7 +1,3 @@
-/**
- * Seam: the pick-time scope refusal (#865) — a declared scope that meets the
- * human-only lock is skipped, relabeled and commented once, fail-closed.
- */
 import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";

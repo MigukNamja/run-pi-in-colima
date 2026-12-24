@@ -1,9 +1,3 @@
-/**
- * Seam: bin/lib/test/gitleakspin-launchers.mjs — the launcher sandbox: the provisioned bin/lib
- * tree (installLauncherModules), the pi/docker/npx/gh/curl stubs, the .sandcastle assets
- * (writeSandboxAssets), the secrets store and pi-state seeds, launcherSandbox() as the
- * assembled git repo, and launchLauncher() driving bin/tui.sh or bin/afk.sh in it.
- */
 
 import { execSync, spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
@@ -20,12 +14,6 @@ import { writeSandcastleAssets } from "./sandboxseed.mjs";
 const AFK_SH = resolve(ROOT, "bin", "afk.sh");
 const TUI_SH = resolve(ROOT, "bin", "tui.sh");
 
-/**
- * Launcher-level harness: the same sandbox launcherexit uses (stubbed
- * docker/npx/pi, seeded .sandcastle fixtures, pi-state, secret store) plus
- * this suite's gh/curl stubs on PATH and an npx stub that can dump the child
- * environment and the bytes pushed to the child's stdin.
- */
 const LAUNCHER_MODULES = ["boundedrun", "envcheck", "gitleakspin", "herdrrelease", "repowisepin", "image/imagebuild", "image/pimirror", "nodedeps", "tsname", "launcherlib", "launcherprelude", "afksync", "afkreport", "afklogrotate", "afkrunlog", "afkpostrun", "advisorstage", "secretgate", "seamcontract", "platform", "verdicts"];
 
 function installLauncherModules(dir) {

@@ -1,9 +1,3 @@
-/**
- * Seam: .github/scripts/test/verifylocal-deps.test.mjs — the deps step's provisioning: an absent
- * requires path runs its hint once and passes, a present path never re-runs it, and a
- * servedBy path is judged by the image tree's lockfile hash, a stale tree refusing with
- * both hashes and never provisioning in place (#573, #600).
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

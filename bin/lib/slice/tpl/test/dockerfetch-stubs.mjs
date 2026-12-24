@@ -1,11 +1,3 @@
-/**
- * Dockerfetch family kit — the stubbed network binaries.
- *
- * Every install path the suites exercise runs against these: a curl stub that
- * logs every URL it sees and serves payload files or dies on cue (the
- * GHFETCH_STUB_* environment), a sha256sum shim for hosts without the real
- * one, and the writer that plants both in a fixture's PATH.
- */
 
 import { spawnSync } from "node:child_process";
 import { chmodSync, writeFileSync } from "node:fs";

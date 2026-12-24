@@ -1,8 +1,3 @@
-/**
- * env_check_permissions' 0600 posture and env_assert_key_agreement's
- * declared-vs-baked custody contract (#126/#357), including the #528
- * non-string apiKey classification and the node-absent fail-closed shape.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

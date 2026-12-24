@@ -1,10 +1,3 @@
-/**
- * pi/event/command drivers for the advisortool family: registered() (the
- * extension registered against a recording pi, usage entries included),
- * callTool, the before_agent_start section pump, commandContext (the
- * ui.select/notify recorder), runCommand, the session_start pump, and
- * withSessionDir.
- */
 
 import { join } from "node:path";
 import assert from "node:assert/strict";

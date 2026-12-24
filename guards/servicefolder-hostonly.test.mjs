@@ -1,10 +1,3 @@
-/**
- * Service-folder family — the host-only folder contracts.
- *
- * Host-only folders are present in the tree, carry the same five-section
- * README contract, hold tracked suites and ship nowhere: installer-private,
- * never also a shipped service folder, never a rendered twin.
- */
 
 import { test } from "node:test";
 

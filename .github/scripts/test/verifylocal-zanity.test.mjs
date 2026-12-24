@@ -1,8 +1,3 @@
-/**
- * Seam: .github/scripts/test/verifylocal-zanity.test.mjs — the mirror's zanity step (#1477): a missing binary is
- * a host tool gap, a version off the tools.list pin or an exit other than 0 or 1 is a refusal, and the
- * check runs over the whole tree whatever the diff touches.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

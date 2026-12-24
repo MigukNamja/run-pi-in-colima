@@ -1,9 +1,3 @@
-/**
- * Seam: bin/lib/test/zanitynotice.test.mjs — the notice contract (#1351): the pin comes from the
- * tools.list row, the comparison is numeric and refuses junk, the one line prints from the cache
- * with zero network calls, and every failure — no gh, no curl, a hang, a rate limit, an unparseable
- * body — stays silent at rc 0 so a start is never refused or delayed.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

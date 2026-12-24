@@ -1,6 +1,3 @@
-/**
- * #989: noProgressStop, refusalStop and the non-ff absorb path of applySyncOutcome — the state each leaves and the stop reason
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applySyncOutcome, MAX_CONSECUTIVE_FAILURES, noProgressStop, refusalStop } from "../src/afkoutcome.mjs";

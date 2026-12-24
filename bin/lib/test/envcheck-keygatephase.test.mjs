@@ -1,8 +1,3 @@
-/**
- * #334 run-4: phase_key_gate's proxy branch (store-valid + keys-present,
- * the D1 refusal, the forwards.env GH_TOKEN demand, the no-store warn-and-
- * continue) and the custody-following scope advisory.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

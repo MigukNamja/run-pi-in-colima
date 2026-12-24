@@ -1,10 +1,3 @@
-/**
- * Seam: .github/scripts/test/verifylocal-gatecopy.test.mjs — the gate copy (#2183): in a
- * container sandbox whose tree rides virtiofs, health, reachability and complexity judge a
- * throwaway copy under /tmp that carries the worktree's own judged set and dies with the run;
- * off, the capacity floor, a sandbox without virtiofs and a bad mode all leave the worktree
- * judging itself.
- */
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

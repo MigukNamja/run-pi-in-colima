@@ -1,7 +1,3 @@
-/**
- * Seam: afkqueue's strand base and declined-park path (#877, #878, #879) — a retried ticket keeps its first-attempt start tip as the strand base,
- * a declined spent-budget park names its reason in the log, and the night stops instead of stacking more tickets on an unparkable strand.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

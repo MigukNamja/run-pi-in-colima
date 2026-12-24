@@ -1,8 +1,3 @@
-/**
- * #423: output-directory semantics — explicit --out as given, the
- * collision suffix instead of a clobber, the .scratch/reports/<UTC stamp>
- * default, and the bad-argument refusals that exit 2 before report work.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -6,29 +6,6 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
-/**
- * Seam: #1398 — the sandbox sets core_pattern to the bare name `core` with
- * `ulimit -c` unlimited, so any process dying by signal writes a full memory
- * image into its own working directory: the worktree root for the suite and the
- * gates. autosaveCommit stages with a plain `git add -A` and commits with
- * `--no-verify`, so the ignore file is the only layer between a crash artifact
- * and a commit — and a core is the crashed process's whole environment and heap.
- * Two ~51 MiB node cores reached the branch that way before an entry existed.
- *
- * The patterns are slashless so a dump reached at any depth is caught, which is
- * also what makes `!core/` load-bearing: slashless `core` matches a SOURCE
- * directory named `core`, and silently hiding `src/core/` from `git add -A` is a
- * worse failure than the dump. These pins run the repo's REAL ignore file in
- * throwaway repos and assert both sides of that boundary, so neither the
- * patterns nor the negation can be edited away — and a census over the tracked
- * paths, so the entries cannot already be hiding something. Git invocations run
- * with global/system config neutralized, as in gitignore-symlink.test.mjs, so a
- * host core.excludesFile cannot make a pin pass vacuously.
- *
- * The two sets live in separate fixtures on purpose: a dump FILE named `core`
- * and a source DIRECTORY named `core` cannot coexist at one path, so each side
- * of the boundary is materialised on its own and pinned alone.
- */
 const ROOT = resolve(import.meta.dirname, "..");
 const GITIGNORE = join(ROOT, ".gitignore");
 

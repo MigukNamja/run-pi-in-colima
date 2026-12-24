@@ -1,9 +1,3 @@
-/**
- * Seam: .github/scripts/test/verifylocal-steps.test.mjs — one contract per mirror step: the assertions
- * floor passes a block that asserts and refuses one that asserts nothing (#648), the padding step
- * reaches a verdict instead of a missing module (#2036), and a VERIFY_LOG whose
- * directory does not exist is created (#594).
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,8 +1,3 @@
-/**
- * Seam: scanners/src/ccnscan.py --soft (#834) — the warn-only soft limit for new
- * files: 200 lines per file, 50 per function, base ref resolved without a
- * network, exit 0 whatever it finds.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";

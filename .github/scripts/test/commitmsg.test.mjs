@@ -1,23 +1,3 @@
-/**
- * Seam: .githooks/commit-msg — the ticket-subject gate (#630). The closure
- * check (`.github/scripts/straggler-close.sh`) matches only a subject that
- * opens with `#<n>: `, so an agent commit whose subject carries the number
- * without the `#` lands invisibly and its ticket stays open (#627). This suite
- * drives the hook execFile-style against a temp message file with the
- * PI_CODING_AGENT marker set and unset, pinning a red case per rejectable
- * shape and a green case per sanctioned one, plus the property the refusal
- * must not grow: the hook reads the message file's first line and nothing else
- * (no network, no index, no branch), because `--no-verify` stays git's own
- * escape rather than one the hook reimplements.
- *
- * The agreed subject rule (#631), stated on both sides of the seam: a leading
- * ticket list is sanctioned when every entry carries the `#` — the gate passes
- * it and the closure parser attributes every entry (`#627 #628:` closes both);
- * a list any entry of which is a bare number is refused by the gate and stays
- * invisible to the parser, so the parser never guesses. The mirror below holds
- * the two layers to that one rule; the parser's end-to-end behaviour is pinned
- * by .github/scripts/test/straggler.test.mjs against the real script.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

@@ -1,16 +1,3 @@
-/**
- * Seam: the AGENTS.md ready-to-merge command against the push layer's step list.
- * A green merge check has to predict the push verdict, and the relationship holds
- * in both directions: every step the merge-time command runs must also be a step
- * `.githooks/pre-push` runs unless it is named in MERGE_EXCEPTIONS with its reason,
- * and every push-layer step must be in the merge command unless it is named in
- * PUSH_ONLY_EXCEPTIONS with its reason. #1323 landed a merge that passed health,
- * reachability, filelength and complexity and was then refused at push by ccn;
- * #1324 is the ticket that asks for this pin.
- * Both lists are read from outside the documents — the registry's push class and
- * AGENTS.md's own command line — so neither document ratifies its own drift, and
- * an exception that later joins the other list fails until it is deleted.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

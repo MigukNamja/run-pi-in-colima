@@ -1,16 +1,3 @@
-/**
- * Seam: .github/scripts/test/verifylocal.test.mjs — the owner entry for `.github/scripts/verify-local.sh`,
- * the local CI mirror: the script's self-description — --list names the steps
- * in order, an unknown step is refused, and the script states its own limit (local
- * commands are not independent verification) — plus what its summary says a skipped
- * step is (#1819: the step's own reason, never one guessed install hint for all).
- * The topic siblings continue the family:
- * -helpers (the run/withTempRepo/fake-tool fixtures), -orchestration (the orchestrator's
- * green/red/skip/strict semantics), -steps (one contract per step), -deps + -depsguards
- * (the requires provisioning), -suite (the change-scoped suite cell), -health +
- * -healthbin (the repowise boundary), -healthfloor (the touched-file floor, #682),
- * -suitehost (the bash gate).
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

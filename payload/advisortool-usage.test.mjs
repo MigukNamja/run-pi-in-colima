@@ -1,11 +1,3 @@
-/**
- * ask_advisor's usage emission: the stream's terminal message becomes a
- * session usage entry (`kind: "advisor"`) carrying the model actually
- * served, one entry per attempt, the fallback attempt noted, the usage
- * of an attempt that failed, was cancelled or returned no advice still
- * recorded, nothing when the stream reports no usage, and a session
- * that refuses the entry never costing the advice.
- */
 
 import { after, test } from "node:test";
 import assert from "node:assert/strict";

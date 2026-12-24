@@ -1,6 +1,3 @@
-/**
- * the candidate's two gates: container first, then the boundary's whole-tree gate, one candidate line naming both verdicts, the record carrying tree, durations and attempts
- */
 import { describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";

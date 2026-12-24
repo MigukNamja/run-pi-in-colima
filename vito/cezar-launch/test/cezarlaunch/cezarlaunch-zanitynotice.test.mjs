@@ -1,9 +1,3 @@
-/**
- * Seam: vito/cezar-launch/test/cezarlaunch/cezarlaunch-zanitynotice.test.mjs — the cockpit half of
- * #1351: `vito start` runs install.sh at every start, so the zanity notice rides that report — one
- * line when a newer release exists, silence on every failure, and no start is held or refused for
- * the network.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -40,10 +34,6 @@ const GH = [
 
 const CURL = ['case "${ZC_MODE:-answer}" in', "  dead) exit 7 ;;", "  *) exit 7 ;;", "esac"].join("\n");
 
-/**
- * A start against this very tree in --check mode (which writes nothing), with a stubbed tool dir
- * so every probe answers and the run's own status says whether the notice disturbed it.
- */
 function start({ tag = "v9.9.9", age = 0, cached = true, stubs = [["gh", GH], ["curl", CURL]], env = {} } = {}) {
   const base = mkdtempSync(join(tmpdir(), "cezarlaunch-zanity-"));
   const bin = join(base, "bin");

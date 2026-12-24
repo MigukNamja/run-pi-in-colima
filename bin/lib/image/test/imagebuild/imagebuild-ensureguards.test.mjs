@@ -1,10 +1,3 @@
-/**
- * The imagebuild family's image_ensure failure sibling: no state may be
- * committed past a failed smoke battery or unknown IMAGE_SMOKE name, a
- * cached-layer replay dies with the --rebuild remedy, a hash-compute
- * failure dies before touching docker, and an empty pi-state skips the
- * manifest machinery (#283).
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

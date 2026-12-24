@@ -1,10 +1,3 @@
-/**
- * Seam: bin/lib/test/zanitynotice-wiring.test.mjs — the four starts (#1351): bare bin/afk.sh and
- * bin/tui.sh, and their rendered slice templates, all source the notice module and print from the
- * cache without waiting on a network; the backgrounded refresh is waited for and reaped before
- * the start returns; the sandbox ship manifest carries the module; and the cockpit's repo-setup
- * half reports beside the tool census.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

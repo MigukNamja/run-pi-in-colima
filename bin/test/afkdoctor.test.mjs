@@ -1,25 +1,18 @@
-/**
- * Seam: bin/afk-doctor.sh with its bin/lib/afkdoctorlib topic modules
- * (common, pin, launchd, cron, age+cache, resolve, probe, check, hook, wire) —
- * the scheduler doctor's owner suite. This entry keeps the ships-executable
- * pin and the opt-in E2E stanza; the topic siblings continue the family
- * (afkdoctor-helpers.mjs is the fixture-repo + spawn harness,
- * afkdoctor-state.mjs the scheduler-state fixtures): check, pin, blocked,
- * cache, wire, wirepick, preflight.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execSync, spawnSync } from "node:child_process";
-import { statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { spawnBackstopMs } from "../../harness/lib/spawnbackstop.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const DOCTOR_SRC = join(ROOT, "bin", "afk-doctor.sh");
+const DOCTOR_LIB = join(ROOT, "bin", "lib", "afkdoctorlib");
 
 test("afk-doctor.sh ships executable and parses as bash 3.2-era bash", () => {
   assert.ok(statSync(DOCTOR_SRC).mode & 0o111, "bin/afk-doctor.sh must be executable");
+  assert.ok(existsSync(DOCTOR_LIB), "bin/lib/afkdoctorlib is gone — bin/afk-doctor.sh sources its topic modules from there (libcoveragemap row pins this path)");
   const r = spawnSync("bash", ["-n", DOCTOR_SRC], { encoding: "utf8" });
   assert.equal(r.status, 0, `bash -n must pass: ${r.stderr}`);
 });

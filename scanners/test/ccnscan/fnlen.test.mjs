@@ -1,11 +1,3 @@
-/**
- * #658: the function-length ratchet — the ceiling is 75 lines, inclusive,
- * held by `.functionlength-baseline.json` as a shrink-only over-count:
- * a rise refuses, a
- * rebaseline can only lower it (a raise needs the explicit `--reset
- * --grew-because` pair), CCN 10 is absolute and never recorded, and a
- * paid-down offender never blocks the shrink.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";

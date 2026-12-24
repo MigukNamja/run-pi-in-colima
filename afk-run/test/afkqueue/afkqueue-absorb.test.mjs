@@ -1,6 +1,3 @@
-/**
- * the boundary's non-ff reconcile: a clean absorb lands and closes its ticket, a refusing absorb is absorbed once and then filed
- */
 import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import {

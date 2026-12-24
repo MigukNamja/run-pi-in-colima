@@ -1,15 +1,3 @@
-/**
- * Seam: scanners/src/ccnscanlib/jsfun.py — where a `function` token opens a
- * signature and where it only names a property (#1768). `obj.function`,
- * `obj?.function`, `{ function: 1 }` and a `function` class field are valid
- * JavaScript that names no function, so a scan that refuses one reports
- * FAIL ccn on code with no defect and blocks a push. Every shape below is
- * checked against node's own parser before the scanner is asked about it,
- * because a fixture that is not valid JavaScript cannot justify a rule — the
- * nine shapes #1768 named as valid are all SyntaxErrors. A `function` that is
- * neither a signature nor a property still refuses: the scanner refuses what
- * it cannot decide, and a token that opens nothing decides nothing.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

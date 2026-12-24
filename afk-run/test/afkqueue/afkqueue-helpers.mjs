@@ -1,9 +1,3 @@
-/**
- * Seam: the afkqueue suite family's one import surface. Each sibling test file
- * gets its fixtures, fakes, gate stubs and record readers from here, and the
- * barrel re-exports the module bindings the suites exercise so a sibling's
- * header names one kit, not a tree of paths.
- */
 export {
   buildAbsorbPrompt,
   buildMainRedRepairPrompt,

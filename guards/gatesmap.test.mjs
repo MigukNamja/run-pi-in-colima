@@ -1,17 +1,3 @@
-/**
- * Seam: docs/architecture/gates.md — the enforcement inventory, pinned to the
- * live wiring in both directions. A hook, verify-local step, npm gate script or
- * landing gate that joins the repo without a row here fails this suite, and so
- * does a row whose wiring, implementation path or owning suite no longer
- * exists. The derivations read the wiring files themselves (verify-local's
- * --list, the .githooks directory, package.json) and afk-run/src/afksync.mjs's
- * LANDING_GATES registry — the same table endOfRunSync dispatches the landing
- * gates from — so the doc cannot ratify its own drift. The floor column speaks
- * the four-token vocabulary (hook, human act, launcher, none) and the pin
- * derives the hooks' actual invocations from the .githooks files and the
- * landing rows from the registry, so a floor cell whose claim no wiring file
- * backs fails too. gatesmap-paths.test.mjs pins the doc's paths and suites.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { doc } from "../harness/lib/domainmapkit.mjs";

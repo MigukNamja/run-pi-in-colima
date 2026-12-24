@@ -1,10 +1,3 @@
-/**
- * The imagebuild family's image_ensure sibling: the build-if-needed
- * decision's live paths — a fresh image with matching hash and manifest
- * skips, a stale hash builds and commits state through the smoke battery,
- * an empty build dockerfile keeps the default .sandcastle/ context, and a
- * drifted manifest or REBUILD=1 forces the cache-defeating rebuild (#283).
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

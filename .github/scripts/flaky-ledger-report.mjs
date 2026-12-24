@@ -1,17 +1,4 @@
 #!/usr/bin/env node
-/**
- * Seam: the flaky-ledger reader (#1576). A test file that fails in the shards
- * but passes alone is appended to the flaky ledger and otherwise forgotten; this
- * reads the ledger, and for each file seen THRESHOLD or more times inside the
- * last WINDOW_DAYS days files one needs-triage ticket, or comments on the open
- * one already carrying that file's `flaky-ledger: <file>` marker.
- *
- * Interface:
- *   node .github/scripts/flaky-ledger-report.mjs [--dry-run] [--repo OWNER/REPO] [--ledger PATH] [--gh BINARY]
- *   0 — the ledger read (a missing ledger is empty) and every write made (or, --dry-run, announced)
- *   1 — a tracker read or write failed
- *   2 — usage
- */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";

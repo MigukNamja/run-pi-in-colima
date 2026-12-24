@@ -1,10 +1,3 @@
-/**
- * Shared fixtures for the ccnscan suites (#622, #657, #658): one invocation
- * helper per pass, the temp-tree builders the ceilings and the function
- * ratchet's tests seed, and the mirror builder that copies the gate's own
- * files into a throwaway repo. The suites stay tables of tests; everything that
- * spawns python3 or shapes a temp tree lives here.
- */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";

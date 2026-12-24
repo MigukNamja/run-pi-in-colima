@@ -1,6 +1,3 @@
-/**
- * #831: a health-only red names its step, records its findings and its pinned range, and the repair issue reproduces it
- */
 import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

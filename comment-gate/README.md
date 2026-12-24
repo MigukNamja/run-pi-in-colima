@@ -38,18 +38,17 @@ findings/failure, `2` usage or internal error):
   - no flag — whole-file check over the named files, or `--all` tracked.
 - `fix [--dry-run] [--all | files...]` — strips banned comments in place;
   full-line comments are removed, trailing comments are cut and the line
-  re-trimmed; JSDoc, shebangs and parser directives survive. Verified per
+  re-trimmed; shebangs and parser directives survive. Verified per
   language before writing; any verification failure restores the original
   bytes. A reviewed convenience, never the enforcement.
 - `scope` — prints the language resolution for every tracked in-scope file.
 
-Banned forms: `//`, non-doc `/* */`, and prose `#` comments in
-js/ts/mjs/mts/ts/tsx, sh/bash, py, awk, yaml, Dockerfile (and `*.tpl`
-templates). Kept forms: JSDoc `/** ... */` (including `/** Seam: ... */` test
-headers), shebangs, Dockerfile `# syntax=`/`# escape=` directives, and
-`uses: owner/action@<sha> # vX.Y.Z` workflow pins. Only added/changed lines
-are judged; restored kept-form comments load from the content-pinned allowlist
-in `src/nocomments/allowlist.mjs`.
+Banned forms: `//`, `/* */` block comments (JSDoc `/** ... */` included), and
+prose `#` comments in js/ts/mjs/mts/ts/tsx, sh/bash, py, awk, yaml, Dockerfile
+(and `*.tpl` templates). Kept forms: shebangs, Dockerfile `# syntax=`/`# escape=`
+directives, and `uses: owner/action@<sha> # vX.Y.Z` workflow pins. Only
+added/changed lines are judged; the allowed exceptions load from the
+content-pinned allowlist in `src/nocomments/allowlist.mjs`.
 
 Scope resolves by path, and a path can carry no extension: `lang.mjs`'s
 `SHELL_BY_PATH` names the scripts git and this repo invoke by name — the five

@@ -1,6 +1,3 @@
-/**
- * the container probe: one line and one artifact with both verdicts after the baseline; a container-only failure is red and files the probe-red repair
- */
 import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import {

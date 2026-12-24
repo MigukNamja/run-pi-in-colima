@@ -1,6 +1,3 @@
-/**
- * #931: landFailedSessionWork and its refused-outcome cleanup — what a failed session's committed work does at the boundary, on real git fixtures
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

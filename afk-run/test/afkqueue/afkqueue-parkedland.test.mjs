@@ -1,8 +1,3 @@
-/**
- * Seam: landing a parked branch (#710) goes through the boundary against CURRENT main — the whole-tree suite, the
- * shape gate and the coverage judgment re-run on the merged tree, a refusal is reported on the parked bug and never
- * resolved, and the ticket closes only on the landing's `#<n>:` subject.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { GOLDEN_PIN } from "../../../harness/lib/humanonlypins.mjs";

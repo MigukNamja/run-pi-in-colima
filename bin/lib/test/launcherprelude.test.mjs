@@ -1,9 +1,3 @@
-/**
- * Seam: bin/lib/test/launcherprelude.test.mjs — the launch notices' fail-soft contract over the
- * real launchers (#2248): a notice module that cannot be sourced warns and the launch continues,
- * while the advisor-stage module missing is a refusal — the same bytes from bin/afk.sh and
- * bin/tui.sh, each in its own launcher's error style.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

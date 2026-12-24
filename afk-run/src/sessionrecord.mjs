@@ -1,16 +1,4 @@
 #!/usr/bin/env node
-/**
- * Seam: a queue run -> what the session's own record says about it (#698).
- *
- * Three readings of the same artifact, the host session pi writes per run: the
- * transcripts the human-only classification is derived from
- * (humanonlydenial.mjs), the final turn's error, and — only when the run
- * rejected as a silent session, never on an infrastructure failure — the tool
- * calls the runner itself observed (an attempt is not proof the wall fired).
- *
- * The blocked wording lives here too, beside the evidence that triggers it, so
- * the queue's guard only decides WHEN a run is blocked, never what it says.
- */
 import assert from "node:assert/strict";
 import { humanOnlyDenial } from "./humanonlydenial.mjs";
 import { execFileSync } from "node:child_process";

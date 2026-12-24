@@ -1,8 +1,3 @@
-/**
- * #512/#526: the report owns repowise init — absent config inits first,
- * a present config never re-inits, and a refused ingest re-inits once and
- * retries the identical argv before landing measured.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

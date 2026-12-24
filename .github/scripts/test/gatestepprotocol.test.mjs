@@ -1,13 +1,3 @@
-/**
- * Seam: .github/scripts/test/gatestepprotocol.test.mjs — the gate-step line protocol (#2213):
- * the lines verify-local.sh and domains.mjs print are the only input parseBaselineOutput
- * (afk-run/src/afkq/afkq-baselineparse.mjs) accepts, so the REAL emitters' stdout is bound
- * to the REAL parser here. Every emitted line is either consumed by one of the five protocol
- * regexes or matched by a named ignorable pattern; a protocol-shaped line that no regex
- * matches is drift and fails the suite red. The mutated-fixture tests pin what the parser
- * does with drifted lines — it drops them without a verdict — so the drop is a decision on
- * record, not an accident. gate-verdict: lines are out of scope (their own pin) and named.
- */
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";

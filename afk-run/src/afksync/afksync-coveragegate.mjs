@@ -30,19 +30,6 @@ export function coverageCliPath() {
   return cli;
 }
 
-/**
- * The changed-line coverage gate (#654): scores the landing's own
- * diff — every added candidate line must carry a DA count >= 1 in the capture
- * the whole-tree gate produced for exactly this tree — via afk-run/src/
- * diffcov.mjs, measured-only (a missing or stale capture refuses, never
- * passes) and fail-closed (a scorer that cannot run refuses too).
- */
-/**
- * The judged tree's capture-record state (#663): fresh only when the record
- * names exactly this tree and its lcov sits beside it — the same test the
- * coverage gate applies before scoring, so the reuse path can check the basis
- * with one predicate and never hand the gate a capture it would refuse.
- */
 
 export function captureRecordState({ root, tree }) {
   assert(typeof tree === "string" && tree !== "", `the capture's freshness was asked for tree ${JSON.stringify(tree)}, and the record is keyed by the judged tree oid`);

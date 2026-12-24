@@ -1,8 +1,3 @@
-/**
- * Seam: the "No GitHub Actions" rule in AGENTS.md — no tracked file under
- * .github/workflows or .github/actions, ever; the local hooks and
- * `npm run verify` are the floor.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

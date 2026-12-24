@@ -1,9 +1,3 @@
-/**
- * #513: the scoping layer — authored vs vendored vs rendered mirrors over
- * the real healthscope/healthpairs tools, a new RENDERED_SERVICE_MODULES
- * entry de-duplicating with no report edit, and the health ratchet's
- * byte-identical gate argv beside the JSON scores read.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

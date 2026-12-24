@@ -1,10 +1,3 @@
-/**
- * Seam: bin/lib/test/gitleakspin-bounds.test.mjs — every branch is bounded: single-flight makes
- * exactly one call among six concurrent refreshes and a held lock makes losers return
- * immediately, a 60s-stale lock is broken once, a never-answering network returns within
- * the fetch timeout, and a wedged gh auth status guard (#565) is killed near its bound
- * and falls through to the bounded curl arm — never with timeout(1) on PATH.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

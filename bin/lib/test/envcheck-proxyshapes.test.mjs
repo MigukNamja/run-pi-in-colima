@@ -1,8 +1,3 @@
-/**
- * #334: the parser-shape battery (whitespace, CRLF, quote shapes) and the
- * semantic cross-pin that holds the shell matcher's verdicts to the
- * installed parseEnvFile's, shape for shape.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

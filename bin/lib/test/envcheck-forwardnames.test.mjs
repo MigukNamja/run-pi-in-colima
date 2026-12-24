@@ -1,8 +1,3 @@
-/**
- * #337: env_check_forward_names' supply posture — every empty .env name must
- * come from the store, exclusions and quoted-empty shapes included — and
- * env_require_forward's store-sourced launcher credential.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

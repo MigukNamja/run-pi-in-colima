@@ -1,9 +1,3 @@
-/**
- * wire's write surface: the single discovered scheduler pinned 0600 with the
- * runbook printed, the idempotent short-circuit, the zshrc backup and
- * --unwire restore, and the refusal ladder (nothing to wire, declined, EOF
- * without hanging, multi-candidate choice).
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,8 +1,3 @@
-/**
- * Seam: the AFK queue record's shape (#1409) — one owner declares every field, and the two operations a mirror used to restate are asked of that owner.
- * What follows is decisions on the record, not accidents: which fields survive a park, that a park reset holds nothing shared between parks, which the early-absorb snapshot carries, and which default a missing refusal kind names.
- * A field added to `loopState()` breaks the first test until the author records which side of the park it belongs on.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loopState, settled, counters } from "../../src/afkq/afkq-summary.mjs";

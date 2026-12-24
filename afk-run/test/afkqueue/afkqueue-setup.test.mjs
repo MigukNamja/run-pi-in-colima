@@ -1,6 +1,3 @@
-/**
- * the sandbox setup hook: forwarded into run(), fail-fast, a caller-supplied hooks wins
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";

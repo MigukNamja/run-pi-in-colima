@@ -1,8 +1,3 @@
-/**
- * #343: env_refuse_proxy_provider_forward_entries — provider names (valued
- * or empty) in forwards.env, the every-offender list, and the stage-1 pass
- * shape.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

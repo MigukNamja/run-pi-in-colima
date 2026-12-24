@@ -1,10 +1,3 @@
-/**
- * The imagebuild family's package-parse sibling: pi_state_packages reads
- * the rendered pi-install loop (empty for the package-less AFK
- * Dockerfile), and the committed template's render is the parse's
- * tripwire — template drift must surface here, not silently blind the
- * manifest.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

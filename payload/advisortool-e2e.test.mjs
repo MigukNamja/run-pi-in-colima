@@ -1,9 +1,3 @@
-/**
- * The session model is the user's end to end: /new keeps the launcher
- * default even with an Executor saved, the deliberate re-pick still
- * switches and persists, and only a follow-session pick removes the
- * Executor keys — silently, with no further model moves.
- */
 
 import { after, test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,12 +1,3 @@
-/**
- * Seam: bin/lib/envcheck.sh with its bin/lib/envchecklib topic modules — the
- * env gate family's owner suite. This entry keeps the value normalizer and
- * the problem classifier's missing verdict;
- * the topic siblings continue the family (envcheck-helpers.mjs is the one
- * import surface): tokens (M8/A1 quoted), agreement, require/ref, storegate,
- * wire, launchcredential, forwardnames, proxyenv, proxyforward, proxyshapes,
- * sweepsemantics, keygatephase, modelsphase, vocabextraction, vocabgates.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

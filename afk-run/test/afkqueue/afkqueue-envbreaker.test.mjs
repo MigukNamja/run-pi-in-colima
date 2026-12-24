@@ -1,6 +1,3 @@
-/**
- * a run where every session dies the same way stops after the first session of a second ticket, not after nine (#720)
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fixture, fakeGh, runQ } from "./afkqueue-helpers.mjs";

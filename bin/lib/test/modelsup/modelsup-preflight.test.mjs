@@ -1,8 +1,3 @@
-/**
- * Seam: bin/modelsup.sh (bin/lib/modelsuplib) — the three preflight states.
- * A hand-run instance is adopted and never killed, a port held by another
- * process is a conflict that consumes no retries, and a free port spawns.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

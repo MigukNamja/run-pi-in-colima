@@ -1,6 +1,3 @@
-/**
- * a ticket that exhausts its attempts fails alone: the queue moves on to the next ticket and the run ends clean (#715)
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fixture, fakeGh, runQ } from "./afkqueue-helpers.mjs";

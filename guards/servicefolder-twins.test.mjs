@@ -1,13 +1,3 @@
-/**
- * Service-folder family — the rendered-copy byte-identity suite
- *.
- *
- * Every module mapped to a service folder must be tracked in that folder and
- * its rendered `.sandcastle` copy must match its source byte-for-byte, or —
- * for placeholder-carrying sources — render-equivalently against the
- * assembled-payload census, or — for a module the ship manifest renders from a
- * shared definition — forward that definition rather than carry a second copy.
- */
 
 import { test } from "node:test";
 

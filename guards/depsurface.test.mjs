@@ -1,11 +1,3 @@
-/**
- * Seam: .github/scripts/dependency-surface.json + .github/scripts/humanonlygate.mjs —
- * the always-on dependency surface (#942). The checker refuses a staged or landed
- * diff that adds a dependency, changes a lockfile, or edits the run-download
- * allowlist, its guard, or the surface's own file and enforcer, whatever
- * AFK_HUMAN_ONLY says; a scripts-only package.json edit passes; a plain terminal
- * commit is exempt through the hook's PI_CODING_AGENT marker.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

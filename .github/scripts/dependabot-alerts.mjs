@@ -1,26 +1,4 @@
 #!/usr/bin/env node
-/**
- * Seam: the security advisories check (#1403 Option (a)) — the data source is
- * GitHub's Dependabot alert list, not `npm audit`. Inside the sandbox the npm
- * advisory POST is refused by the credential proxy, so a prompt-only check has
- * nothing to judge and its "nothing to do" is indistinguishable from a clean
- * tree. GitHub matches the lockfile server-side; this script only reads the
- * answers, files one ticket per high or critical advisory, and closes a
- * ticket only on a positively-read settled alert (fixed, dismissed or
- * auto_dismissed — the API's three non-open states). The cockpit
- * automation's prompt invokes this and never reimplements the reading.
- *
- * Every read is a search or a paginated REST list with no row cap: a marker
- * ticket past the first page is still the same ticket, and `--slurp` keeps a
- * multi-page payload one array instead of concatenated ones no parser accepts.
- *
- * Interface:
- *   node .github/scripts/dependabot-alerts.mjs [--dry-run] [--repo OWNER/REPO] [--gh BINARY]
- *   0 — every open alert read and every ticket written (or, --dry-run, would be)
- *   1 — a refusal: no data at all, an unreadable payload, or a tracker write
- *       that failed. An empty alert list is data, never a refusal.
- *   2 — usage
- */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { gh } from "./gateexec.mjs";

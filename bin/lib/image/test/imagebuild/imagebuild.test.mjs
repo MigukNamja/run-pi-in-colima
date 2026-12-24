@@ -1,12 +1,3 @@
-/**
- * Seam: bin/lib/image/imagebuild.sh with its bin/lib/image/imagebuildlib topic modules
- * (build, smoke, pistate) — the build-if-needed family's owner
- * suite. This entry keeps the module-shape census and the static delegation
- * pins (the decision is image_ensure's, and no call site keeps its own
- * copy); the topic siblings continue the family (imagebuild-helpers.mjs is
- * the one import surface): hash, probe, build, forced, pipackages, pistate,
- * ensure, ensureguards.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

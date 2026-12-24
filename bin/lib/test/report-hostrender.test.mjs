@@ -1,8 +1,3 @@
-/**
- * #505: the host-render note — a stale, missing, unreadable or malformed
- * .sandcastle stamp adds one note row naming the file and the runnable
- * remedy, and never changes the verdict.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,8 +1,3 @@
-/**
- * Seam: the runQueue harness every sibling drives — the env scope that pins
- * AFK_MAX_TICKETS/AFK_MAX_MINUTES for one call, the gate stubs each phase
- * consumes, and the record readers for the artifacts the loop writes.
- */
 import { writeFileSync, readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { join } from "node:path";

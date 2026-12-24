@@ -1,13 +1,3 @@
-/**
- * Seam: bin/report.sh with its bin/lib/reportlib topic modules (markers,
- * repowise, health, coverage, hostrender, summary) — the report family's
- * owner suite. This entry keeps the entrypoint's shape (executable, refuses
- * outside a worktree, sources its reportlib topics from its own dir), the
- * one-execution artifact contract and the missing-repowise skip; the topic
- * siblings continue the family (report-helpers.mjs is the one import
- * surface): finder, verdicts, ingest, init, scopes, churn, capture,
- * output, census, hostrender.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

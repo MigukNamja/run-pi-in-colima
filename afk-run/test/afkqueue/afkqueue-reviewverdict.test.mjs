@@ -1,8 +1,3 @@
-/**
- * Seam: the review verdict (#857) — every committed or exempt ticket session
- * logs one `review: <verdict> — <reason>` line, and a refusal carries the
- * verdict into its detail, the retry prompt and the night report.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

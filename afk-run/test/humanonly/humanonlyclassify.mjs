@@ -1,9 +1,3 @@
-/**
- * Seam: the classifier half of the #698 acceptance. The container's real refusal
- * text is fed back through the classifier the AFK queue uses, so the acceptance
- * covers the chain the host suites can only simulate — a real error the
- * classifier cannot read is a blocked ticket filed as a failure.
- */
 import assert from "node:assert/strict";
 import { transcript } from "./humanonlykit.mjs";
 

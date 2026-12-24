@@ -1,12 +1,3 @@
-/**
- * Service-folder family — the README Interface section vs the derived
- * surface.
- *
- * The Interface section is the contract: it must name every module file the
- * folder ships, every symbol an outside consumer imports and every
- * case-token subcommand and usage-line flag of a shipped CLI, and the
- * derived surface must never come back empty.
- */
 
 import { test } from "node:test";
 

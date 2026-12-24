@@ -1,22 +1,4 @@
 #!/usr/bin/env node
-/**
- * Seam: .github/scripts/human-only-paths.json (the image is human-authored: bin/lib/slice/tpl/Dockerfile*.tpl,
- * bin/lib/imagebuild.sh). The one checker behind the image-ownership gate's two
- * layers: .githooks/pre-commit invokes `check --staged` for agent commits (the
- * PI_CODING_AGENT marker decides whether the hook judges; the human's terminal commit
- * is exempt by design), and the boundary's landing gate (afk-run/src/afksync.mjs
- * LANDING_GATES id imageownership) invokes `check --base <merge-base> --head afk/staging`
- * over the branch's own diff — the authoritative floor. Both layers judge the
- * same declared set, so a session that may not commit an image edit cannot land one
- * either. A merge in progress (MERGE_HEAD) excludes a declared path whose staged blob
- * matches a merge parent's: content carried verbatim is not a session change, while
- * content the merge resolves to something new is still judged. Fail-closed throughout: a missing or unparseable data file, a
- * missing base revision, an unparseable diff or a missing tool is a refusal (exit 1),
- * never a skip; exit 2 is usage. A touched path is named, with the ruling and the
- * escapes: widening the set is a deliberate edit to the declared list, never a bypass,
- * and --no-verify is git's own escape for a deliberately manual commit — named, never
- * reimplemented. Pin: test/humanonlypaths.test.mjs.
- */
 import { strict as assert } from "node:assert";
 import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";

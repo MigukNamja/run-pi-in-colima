@@ -1,8 +1,3 @@
-/**
- * Seam: bin/modelsup.sh (bin/lib/modelsuplib) — bounded restarts. The
- * supervisor tries, gives up loudly, then keeps trying slowly; one notification
- * per give-up, and a recovery notice when the service comes back by itself.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

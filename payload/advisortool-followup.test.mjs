@@ -1,10 +1,3 @@
-/**
- * The follow-up cache and the dispatch paths around it: followUpTo
- * reusing the cached payload and refusing unknown or malformed calls,
- * independent adviceIds across consultations, the fallback ref's one
- * retry (double failure naming both), and the compat stream path with
- * resolved credentials.
- */
 
 import { after, test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,16 +1,8 @@
-/**
- * Seam: afk-run/src/afkqueue.mjs — the queue loop that turns ready tickets
- * into landed sessions and closed issues, one invocation at a time.
- *
- * The suite is a family: this entry carries the pick/queue core, and the
- * afkqueue-*.test.mjs siblings each own one concern (boundary absorb, strand
- * escalation, budgets, prompts, outbox, retries, baseline, probe, landing
- * candidate) over the shared kit in afkqueue-helpers.mjs.
- */
 import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
+import { pickNext } from "../src/afkqueue.mjs";
 import {
-  pickNext, BRANCH, fixture, fakeGh,
+  BRANCH, fixture, fakeGh,
   fakeRun, runQ,
 } from "./afkqueue/afkqueue-helpers.mjs";
 

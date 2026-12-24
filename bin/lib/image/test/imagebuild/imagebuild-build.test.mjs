@@ -1,9 +1,3 @@
-/**
- * The imagebuild family's plain-build sibling: image_build's flag surface
- * (explicit tag, the --dockerfile passthrough, the IMAGE_BUILD_ARGS list,
- * the default .sandcastle/ context, the missing-image refusal) and
- * image_build_maybe_forced's FORCE dispatch.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

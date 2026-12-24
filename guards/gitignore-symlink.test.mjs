@@ -6,20 +6,6 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join, resolve, dirname } from "node:path";
 
-/**
- * Seam: #351/#353 — a trailing-slash ignore pattern matches directories only,
- * and git records symlinks as leaf 120000 entries without traversing them, so
- * a symlink named node_modules escaped `node_modules/` and `git add -A` in an
- * offline-validation worktree staged the link into a commit. These pins run
- * the repo's REAL ignore files in throwaway repos: every literal entry (all
- * slashless since #353) must ignore a symlink of its name — live or dangling
- * target, the pattern test is name-based — real directories must stay ignored
- * at depth with anchoring preserved, and the ignore machinery must stay live
- * (a plain file must still be proposed). Re-adding a trailing slash fails
- * here instead of in a landed commit. Git invocations run with global/system
- * config neutralized so a host core.excludesFile cannot make a pin pass
- * vacuously (or fail) differently on another machine.
- */
 const ROOT = resolve(import.meta.dirname, "..");
 
 const GUARDED = [".gitignore", join(".sandcastle", ".gitignore")];

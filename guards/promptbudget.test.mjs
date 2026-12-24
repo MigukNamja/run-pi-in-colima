@@ -1,31 +1,3 @@
-/**
- * Seam: the AGENTS.md prompt budget (#551).
- *
- * Three checks, deliberately not more:
- *   1. total cap — AGENTS.md measures within the cap in .github/scripts/agents-budget.json (the one place the number lives) (code points, python
- *      len() semantics; bytes are not the unit). Failure carries the measured
- *      count and the overage. The cap only shrinks: agentsbudgetgate.mjs
- *      refuses a rise against the base.
- *   2. pointer targets — every backticked repo path exists and is tracked, and
- *      every docs/…#anchor / cross-file reference resolves. A pointer is only
- *      as good as its target. NOT_A_PATH holds backticked tokens that are not
- *      repo paths (a branch, an owner/repo slug, the never-to-exist spike/);
- *      IGNORED_REFERENCES holds paths the text itself describes as gitignored,
- *      so they are asserted to stay ignored instead of tracked.
- *   3. decision-bearing invariants — a short list of behavioural rules that
- *      must stay represented, each matched loosely by one phrase. Rewording is
- *      free; silence is not.
- *
- * There is NO heading allowlist and NO outline pin. Sections of AGENTS.md may
- * be renamed, merged or split freely — if you merged two sections and this
- * suite went red, the fix is never "re-add the heading": the pin is the
- * budget, the pointer targets and the invariants, not the shape. The merged
- * fixture in the last test proves a merge stays green.
- *
- * No token arithmetic lives here. Characters are exact; tokens depend on the
- * model and tokenizer — the measured cost is recorded in
- * docs/agents/prefill.md, never asserted by a suite.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";

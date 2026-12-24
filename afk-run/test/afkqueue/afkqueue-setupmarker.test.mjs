@@ -1,6 +1,3 @@
-/**
- * the setup marker's lifecycle: status-unavailable named, stale markers removed, rejection lines sanitized, the rules pointer to the outcome
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";

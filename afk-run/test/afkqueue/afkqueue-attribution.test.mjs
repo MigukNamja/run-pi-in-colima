@@ -1,9 +1,3 @@
-/**
- * Seam: afkqueue's refusal attribution (#699) — a cleanup refusal is judged against the session's own range
- * (`git diff --name-only <pre-session-tip>..HEAD`) before it is blamed on the session that died. An inherited
- * strand runs the ordinary ladder; a refusal this session introduced stops; a refusal that cannot be attributed
- * stops honestly, never on a guess.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { GOLDEN_PIN } from "../../../harness/lib/humanonlypins.mjs";

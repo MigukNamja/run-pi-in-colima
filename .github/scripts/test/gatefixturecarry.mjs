@@ -1,10 +1,3 @@
-/**
- * Seam: .github/scripts/test/gatefixturecarry.mjs — the one carry-list both gate-fixture builders
- * provision from: copyGateFixtures() lays the gate scripts and library trees a mirror step can reach
- * into the temporary repo it builds, so a step's gate cannot be carried by one builder and missing
- * from the other (#2036). carryCommitZanityGate() does the same for the pre-commit hook's zanity
- * step, which is a whole mirror entry point rather than one script.
- */
 
 import { chmodSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";

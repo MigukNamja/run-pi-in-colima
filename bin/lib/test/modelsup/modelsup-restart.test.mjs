@@ -1,9 +1,3 @@
-/**
- * Seam: bin/modelsup.sh (bin/lib/modelsuplib) — the restart ledger. Counters
- * live in the state file so a supervisor that is itself restarted keeps the
- * crash count, and ten minutes of continuous health clears it without losing
- * the lifetime tally.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

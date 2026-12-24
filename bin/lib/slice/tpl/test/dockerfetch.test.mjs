@@ -1,14 +1,3 @@
-/**
- * Seam: bin/lib/slice/tpl/Dockerfile.tpl + Dockerfile.afk.tpl and the
- * ghfetch.sh.tpl helper both bake — the image fetch family's owner suite.
- * This entry keeps the two both-Dockerfiles judgments (the helper's one
- * source baked byte-identically, the gitleaks step's first-consumer shape);
- * the topic siblings continue the family (dockerfetch-render.mjs renders and
- * extracts the steps, dockerfetch-stubs.mjs the stubbed curl/sha256sum
- * binaries, dockerfetch-tarballs.mjs the payload builders,
- * dockerfetch-sandbox.mjs the per-test stage, dockerfetch-assertkit.mjs the
- * shared install/parse assertions): template, helper, install, gitleaks.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

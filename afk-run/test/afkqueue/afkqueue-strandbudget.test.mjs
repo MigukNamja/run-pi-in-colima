@@ -1,7 +1,3 @@
-/**
- * Seam: the repair budget belongs to a strand (#990) — a landing or a park ends the strand and zeroes the budget, so a night's
- * earlier repairs never starve the next strand; every park counts toward the consecutive-park breaker.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { progressReset } from "../../src/afkoutcome.mjs";

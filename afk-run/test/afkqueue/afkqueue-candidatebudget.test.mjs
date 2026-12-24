@@ -1,6 +1,3 @@
-/**
- * the candidate's budget: three whole-tree executions, the explicit no-candidate skip, main-moved rebases in a throwaway worktree, pre-existing failures left to their owners
- */
 import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";

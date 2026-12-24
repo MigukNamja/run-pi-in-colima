@@ -1,9 +1,3 @@
-/**
- * Seam: bin/lib/test/gitleakspin-hygiene.test.mjs — the refresh's side-effect contract: the
- * atomic cache write leaves no temp files and GITLEAKS_PIN_CACHE relocates the cache,
- * and the refresh never changes the caller's exit status, even chained under set -e in
- * every failure mode (#498).
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

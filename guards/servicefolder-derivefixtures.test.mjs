@@ -1,12 +1,3 @@
-/**
- * Service-folder family — the interface derivation's classification rules,
- * exercised on synthetic trees.
- *
- * A named, default or namespace import is a public entry point; a barrel
- * re-export attributes the symbol to the module that declares it; a
- * dropped CLI token fails naming the token; an export nothing imports is
- * never demanded — the section stays curated.
- */
 
 import { test } from "node:test";
 
