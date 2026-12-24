@@ -38,7 +38,7 @@ export function constantTimeEqual(a, b) {
 
 export function errorFrameLine(id, code, message) {
   assert(typeof code === "string", `errorFrameLine frames code ${JSON.stringify(code)}, and every caller passes a literal error code like invalid or upstream_timeout`);
-  const label = id === null || typeof id === "string" || typeof id === "number" ? id : undefined;
+  const label = id === null || typeof id === "string" || (typeof id === "number" && Number.isFinite(id)) ? id : undefined;
   const line = `${JSON.stringify({ id: label ?? "?", error: { code, ...(message ? { message } : {}) } })}\n`;
   const frame = JSON.parse(line);
   assert(typeof frame.id === "string" || typeof frame.id === "number", `errorFrameLine built id ${JSON.stringify(frame.id)}, and clients correlate the reply by the id they sent, which the frame must carry as a string or number`);
