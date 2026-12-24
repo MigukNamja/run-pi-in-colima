@@ -64,15 +64,20 @@ const AFK_PLAN = planEnv({
 });
 const PROXY = await startProxyLifecycle(process.env.AFK_INTERNAL_NETWORK === "0" ? {} : { internalNetwork: true, egressProbe: { image: "sandcastle:fixture-afk", log: console.log } });
 const VMGUARD_LOG = join(import.meta.dirname, "logs", "vmguard.log");
-const vmGuard = startVmGuard({
-  network: PROXY.network,
-  logPath: VMGUARD_LOG,
-  warn: (line: string) => console.error(\`WARNING: \${line}\`),
-});
+let vmGuard;
 const AFK_AMBIENT_SNAPSHOT = { ...process.env };
 for (const name of AFK_PLAN.toDelete) delete process.env[name];
 let queueResult;
+let failed = false;
+let failure;
+let cleanupFailed = false;
+let cleanupError;
 try {
+  vmGuard = startVmGuard({
+  network: PROXY.network,
+  logPath: VMGUARD_LOG,
+  warn: (line: string) => console.error(\`WARNING: \${line}\`),
+  });
   mkdirSync(resolve(import.meta.dirname, "..", ".sandcastle", "outbox"), { recursive: true });
   queueResult = await runQueue({
   repoRoot: resolve(import.meta.dirname, ".."),
@@ -84,12 +89,26 @@ try {
   env: AFK_PLAN.forwarded,
   gates: { suiteGate: null, shapeGate: null, deepGate: null, deepDefaults: null, baselineGate: null, probeGate: null, probeSandbox: null, gateStaging: null },
   });
+} catch (err) {
+  failed = true;
+  failure = err;
 } finally {
-  vmGuard.stop();
-  await PROXY.teardown();
+  try {
+    try {
+      vmGuard?.stop();
+    } finally {
+      await PROXY.teardown();
+    }
+  } catch (err) {
+    cleanupFailed = true;
+    cleanupError = err;
+  }
   for (const name of AFK_PLAN.toDelete) {
     if (AFK_AMBIENT_SNAPSHOT[name] !== undefined) process.env[name] = AFK_AMBIENT_SNAPSHOT[name];
   }
+  if (failed && cleanupFailed) console.error(\`WARNING: proxy lifecycle cleanup failed after the run: \${cleanupError}\`);
 }
+if (failed) throw failure;
+if (cleanupFailed) throw cleanupError;
 process.exit(queueResult.exitCode);
 `;

@@ -44,6 +44,32 @@ export class SessionRefusal extends Error {
   }
 }
 
+async function lifecycleCleanup(vmGuard: { stop(): void } | undefined, proxy: { lifecycle: { teardown(): Promise<void> }; plan: { toDelete: string[] } }, ambientSnapshot: Record<string, string | undefined>, sessionFailed: boolean): Promise<void> {
+  const { lifecycle, plan: proxyPlan } = proxy;
+  assert(typeof lifecycle.teardown === "function", `lifecycleCleanup was handed a proxy lifecycle whose teardown is ${JSON.stringify(lifecycle.teardown)} in place of a callable — the guard's stop and the teardown share one protected region, and a lifecycle without a callable teardown leaves the network, config and sidecar running after the session ends`);
+  assert(Array.isArray(proxyPlan.toDelete), `lifecycleCleanup was handed a plan whose toDelete is ${JSON.stringify(proxyPlan.toDelete)} in place of a list — the restore loop iterates it, and a non-array restores nothing, leaving names the session deleted still gone`);
+  if (vmGuard) assert(typeof vmGuard.stop === "function", `lifecycleCleanup was handed a guard handle whose stop is ${JSON.stringify(vmGuard.stop)} in place of a callable — a missing handle is fine (the guard never started), but a handle that cannot stop leaks the VM past the session`);
+  let cleanupError: unknown;
+  let cleanupFailed = false;
+  try {
+    try {
+      vmGuard?.stop();
+    } finally {
+      await lifecycle.teardown();
+    }
+  } catch (err) {
+    cleanupFailed = true;
+    cleanupError = err;
+  }
+  for (const name of proxyPlan.toDelete) {
+    if (ambientSnapshot[name] !== undefined) process.env[name] = ambientSnapshot[name];
+  }
+  if (cleanupFailed) {
+    if (sessionFailed) console.error(`WARNING: proxy lifecycle cleanup failed after the session: ${cleanupError}`);
+    else throw cleanupError;
+  }
+}
+
 export async function runSession({
   agent,
   imageName,
@@ -71,6 +97,8 @@ export async function runSession({
   const proxyLifecycle = await startProxyLifecycle({ githubRw: true, obsidian: true, internalNetwork: true, egressLog: { image: imageName, probe: { log: (egressLine: string) => console.error(`EGRESS: ${egressLine}`) } } });
   let vmGuard: ReturnType<typeof startVmGuard> | undefined;
   const ambientSnapshot: Record<string, string | undefined> = { ...process.env };
+  let failed = false;
+  let failure: unknown;
   try {
     const githubRw = proxyLifecycle.githubRw;
     const forwarded = sessionForwards(proxyPlan.forwarded, proxyLifecycle);
@@ -90,11 +118,10 @@ export async function runSession({
       env: { ...passthroughEnv, ...forwarded, ...(githubRw?.env ?? {}) },
       ...(initialPrompt ? { prompt: initialPrompt } : {}),
     });
-  } finally {
-    vmGuard?.stop();
-    await proxyLifecycle.teardown();
-    for (const name of proxyPlan.toDelete) {
-      if (ambientSnapshot[name] !== undefined) process.env[name] = ambientSnapshot[name];
-    }
+  } catch (err) {
+    failed = true;
+    failure = err;
   }
+  await lifecycleCleanup(vmGuard, { lifecycle: proxyLifecycle, plan: proxyPlan }, ambientSnapshot, failed);
+  if (failed) throw failure;
 }
