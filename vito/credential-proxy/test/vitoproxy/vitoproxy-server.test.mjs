@@ -2,7 +2,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import tls from "node:tls";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createProxy, LOG_FILE } from "../../src/vitoproxy/vitoproxy-server.mjs";
@@ -63,6 +63,23 @@ function requestThroughTunnel({ port, caPem }, authority, path, headers) {
     req.end();
   });
 }
+
+test("a log write that fails drops the record and the proxy keeps serving", opts, async () => {
+  const blocked = mkdtempSync(join(tmpdir(), "vitolog-blocked-"));
+  mkdirSync(join(blocked, LOG_FILE));
+  const lines = [];
+  let real;
+  try {
+    real = process.stderr.write.bind(process.stderr);
+    process.stderr.write = (chunk) => { lines.push(String(chunk)); return true; };
+    const r = await rig({ unbound: "pass", logDir: blocked });
+    const res = await plainGet(r.port, "http://other.example.test:8080/p");
+    assert.deepEqual([res.status, res.body], [200, "plain-ok"]);
+  } finally {
+    process.stderr.write = real;
+  }
+  assert.ok(lines.some((l) => /egress log write failed/.test(l)), `the dropped record must surface on stderr, got: ${lines.join("")}`);
+});
 
 test("CONNECT to a bound host terminates TLS with the run CA and injects the secret", opts, async () => {
   const r = await rig();

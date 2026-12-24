@@ -3,11 +3,10 @@ import http from "node:http";
 import https from "node:https";
 import net from "node:net";
 import tls from "node:tls";
-import { appendFileSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync } from "node:fs";
 import { forward, refuse } from "./vitoproxy-forward.mjs";
 import { leafCache } from "./vitoproxy-leaf.mjs";
-import { logRecord } from "./vitoproxy-egresslog.mjs";
+import { egressRecord, logRecord } from "./vitoproxy-egresslog.mjs";
 import { normalizeGrantHost } from "./vitoproxy-policy.mjs";
 
 export const LOG_FILE = "requests.log";
@@ -53,11 +52,7 @@ export function createProxy({ grants, caCert, caKey, upstream = direct, unbound 
   assert(typeof logDir === "string", `createProxy logs to ${typeof logDir}, and the access log directory must be a path`);
   assert(Array.isArray(grants), `createProxy decides with ${typeof grants}, and startServer hands it the grants of this run`);
   mkdirSync(logDir, { recursive: true });
-  const record = (line) => {
-    assert(typeof line === "string", `record appends ${typeof line}, and logRecord renders each egress entry as a line of JSON`);
-    assert(line.length > 0, `record appended an empty line, and a blank entry would file nothing in the access log`);
-    return appendFileSync(join(logDir, LOG_FILE), `${line}\n`);
-  };
+  const record = egressRecord({ logDir, file: LOG_FILE });
   const ctx = { grants, unbound, record, upstream };
   const targets = new Map();
   const peer = (sock) => {

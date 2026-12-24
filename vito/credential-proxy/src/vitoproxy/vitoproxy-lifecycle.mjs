@@ -3,7 +3,7 @@ import { NETWORK_ALIAS, PROXY_LABEL, PROXY_LABEL_START, PROXY_PORT, VitoProxyErr
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { vitoproxyNpmClientEnv } from "./vitoproxy-npm.mjs";
-import { removeContainers, removeNetwork } from "./vitoproxy-teardown.mjs";
+import { removeContainers, removeNetwork, stderrLog } from "./vitoproxy-teardown.mjs";
 import { EMBED_PATH, EMBED_PORT, parseEmbedTarget } from "./vitoproxy-embed.mjs";
 import { SYSTEMONE_PATH, SYSTEMONE_PORT, parseSystemOneTarget } from "./vitoproxy-systemone.mjs";
 import { OMLX_PATH, OMLX_PORT, parseOmlxTarget } from "./vitoproxy-omlx.mjs";
@@ -119,11 +119,12 @@ export function startProxy({ docker, runId, image, command, caDir, logDir, grant
   return { network, container, npmRoute: npm ? { env: vitoproxyNpmClientEnv(`${CA_DIR}/ca.crt`) } : null, embedRoute: embed ? { forward: `${NETWORK_ALIAS}:${EMBED_PORT}`, path: EMBED_PATH } : null, systemOneRoute: systemOne ? { forward: `${NETWORK_ALIAS}:${SYSTEMONE_PORT}`, path: SYSTEMONE_PATH } : null, omlxRoute: omlx ? { forward: `${NETWORK_ALIAS}:${OMLX_PORT}`, path: OMLX_PATH, target: omlx } : null };
 }
 
-export function stopProxy({ docker, runId, sleep, log }) {
+export function stopProxy({ docker, runId, sleep, log = stderrLog }) {
   assert(typeof docker === "function", `stopProxy stops the proxy with ${typeof docker}, and callers hand it the docker runner that started it`);
   assert(typeof runId === "string", `stopProxy names the run's container from ${typeof runId}, and the names must match the ones startProxy created`);
   const { network, container } = names(runId);
-  removeContainers({ docker, names: [container], sleep });
+  const gone = removeContainers({ docker, names: [container], sleep });
+  if (!gone) log(`the container ${container} was not confirmed removed: docker did not confirm it is gone, so it may still be running`);
   removeNetwork({ docker, network, sleep, log });
 }
 

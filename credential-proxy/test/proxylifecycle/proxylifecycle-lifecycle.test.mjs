@@ -242,3 +242,25 @@ test("startProxyLifecycle: both optional sidecars start together and come down i
     f.dispose();
   }
 });
+
+test("startProxyLifecycle: a startup probe that throws still tears the run down", async () => {
+  const f = lifeFixture();
+  try {
+    const base = fakeDockerFor(f.cfgText);
+    const docker = (args) => {
+      if (args[0] === "run") throw new Error("docker run boom");
+      if (args[0] === "network" && args[1] === "inspect") return "172.30.0.0/16";
+      return base(args);
+    };
+    docker.calls = base.calls;
+    await assert.rejects(
+      () => startProxyLifecycle({ storeDir: f.storeDir, docker, egressProbe: { image: "i", log: () => {} }, noSignalHandlers: true }),
+      /docker run boom/,
+      "the probe's throw propagates out of the lifecycle untouched",
+    );
+    assert.ok(docker.calls.some((c) => c[0] === "rm" && c[2]?.startsWith("rpi-proxy-")), `the throwing probe still removed the run sidecar — saw ${docker.calls.map((c) => c.join(" ")).join(" | ")}`);
+    assert.ok(docker.calls.some((c) => c[0] === "network" && c[1] === "rm"), "and the run network went with it");
+  } finally {
+    f.dispose();
+  }
+});

@@ -129,6 +129,17 @@ test("removing a container that is already gone is quiet and not an error", () =
   assert.ok(seen.every((o) => o?.quiet === true));
 });
 
+test("a daemon that cannot confirm a removal makes stopProxy say so instead of proceeding silently", () => {
+  const logged = [];
+  const calls = [];
+  const down = new Error("Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?");
+  const docker = (args) => { calls.push(args); throw down; };
+  stopProxy({ docker, runId: "r1", sleep: () => {}, log: (l) => logged.push(l) });
+  assert.ok(logged.some((l) => /vito-proxy-r1 was not confirmed removed/.test(l)), logged.join(" | "));
+  const inspects = calls.filter((a) => a[0] === "inspect");
+  assert.ok(inspects.length <= 2, `the daemon was polled ${inspects.length} times, and a daemon that cannot answer inspect is not worth a hundred polls`);
+});
+
 test("a real teardown sleep holds the caller for the whole duration it is asked to wait", () => {
   for (const ms of [0, 60, 150]) {
     const started = process.hrtime.bigint();

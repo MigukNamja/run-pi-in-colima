@@ -164,3 +164,18 @@ test("haproxyConfig: the upstream scheme chooses TLS and the upstream host choos
   assert.ok(serverLineOf(cfg).includes("ssl verify required"), "even a truthy garbage flag value cannot downgrade a public https upstream to plaintext — the scheme decides");
   assert.ok(!cfg.includes("/health"));
 });
+
+test("haproxyConfig: two providers that sanitize onto the same listener name are refused, not merged", () => {
+  const entry = (port) => ({ upstream: "https://api.public.example/v1", port, apiKeyEnv: null });
+  const store = { version: 1, providers: { "a.b": entry(8081), "a_b": entry(8082) } };
+  assert.throws(() => haproxyConfig(store, {}), /claimed by more than one listener/, "a.b and a_b both sanitize to p_a_b — the build refuses instead of emitting two listen blocks under one name");
+  const cfg = haproxyConfig({ version: 1, providers: { "a.b": entry(8081), "a-b": entry(8082) } }, {});
+  assert.ok(cfg.includes("listen p_a_b") && cfg.includes("listen p_a-b"), "distinct sanitized names keep distinct listen blocks");
+});
+
+test("haproxyConfig: two listeners sharing one bind port are refused", () => {
+  const entry = (port) => ({ upstream: "https://api.public.example/v1", port, apiKeyEnv: null });
+  const store = { version: 1, providers: { alpha: entry(8081), beta: entry(8081) } };
+  assert.throws(() => haproxyConfig(store, {}), /bind port 8081/, "two bind lines on one port — the second fails or shadows the first");
+  assert.throws(() => haproxyConfig({ version: 1, providers: { alpha: entry(8444) } }, {}, { npm: {} }), /8444/, "a provider taking the npm TLS port is refused too");
+});
