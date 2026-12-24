@@ -1,14 +1,3 @@
-/**
- * Seam: afk-run/src/sessionrecord.mjs — what a session's own host record says
- * about the run that produced it (#698).
- *
- * The queue must never invent a refusal. These cases pin the three readings:
- * a transcript is read per iteration and an unreadable iteration is skipped
- * rather than thrown; the observed tool calls are evidence ONLY for a silent
- * session's rejection (a transport or auth rejection keeps the observed calls
- * out of the classification); and the blocked sentence names the ticket, the
- * path and the declared set's own filename.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";

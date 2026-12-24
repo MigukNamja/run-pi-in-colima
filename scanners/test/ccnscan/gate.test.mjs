@@ -1,12 +1,3 @@
-/**
- * The census at the gate (#626): --ccn/--lines move the ceiling and --fail
- * refuses only when asked; the human table names every over-ceiling function
- * worst-first and closes with its counts; the shipped tree stays under it;
- * and the wiring — the registry's `ccn` row, the push gate's push class,
- * test.yml, npm run gate and the gates inventory row — carries the census, so
- * a repo that ships the scanner without a caller fails here, not in a decade
- * of green pushes.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

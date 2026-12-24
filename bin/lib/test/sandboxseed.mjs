@@ -1,12 +1,3 @@
-/**
- * Seam: bin/lib/test/sandboxseed.mjs — the on-disk state a launcher sandbox fixture seeds before
- * it runs a launcher: the .sandcastle asset set (the two .mts entries, both Dockerfiles, the
- * entrypoint, the repository's sandbox modules, the proxy family, the models file and prompt, and
- * the two image-build hashes computed from the Dockerfiles just written) and the credential-proxy
- * store under HOME (providers.json, and the key and forward files at 0600 when the fixture asks for
- * them). What goes in each file is the calling suite's; the set of files, their modes and the
- * hashes are the same for every sandbox.
- */
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";

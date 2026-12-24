@@ -1,9 +1,3 @@
-/**
- * Seam: afkqueue's review gate (#702) — a ticket session that committed must
- * have a successful `code-review` skill call in the runner's observed stream;
- * printed text never satisfies it. The refusal reuses the failed-session retry
- * path, never lands the unreviewed commits, and parks them when retries run out.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fixture, fakeGh, runQ, reviewEvents, rawEvent, SESSION, sessionOf } from "./afkqueue-helpers.mjs";

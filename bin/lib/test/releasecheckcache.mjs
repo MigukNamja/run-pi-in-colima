@@ -1,7 +1,3 @@
-/**
- * Seam: bin/lib/test/releasecheckcache.mjs — the release-check cache the pin-freshness probes read:
- * the one writer for the attempt/latest body the gitleakspin and zanitynotice fixtures seed.
- */
 
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";

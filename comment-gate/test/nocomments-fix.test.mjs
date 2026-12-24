@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fix, scratch, TOOL, ROOT } from "./lib/gate-harness.mjs";
 import { buildFixed, verifyStripped } from "../src/nocomments/fix.mjs";
 
-test("fix: strips banned comments, keeps JSDoc/shebang, passes node --check", () => {
+test("fix: strips all banned comments (JSDoc included), keeps shebang, passes node --check", () => {
   const code = [
     "#!/usr/bin/env node",
     "/** kept doc */",
@@ -22,7 +22,6 @@ test("fix: strips banned comments, keeps JSDoc/shebang, passes node --check", ()
   assert.equal(r.status, 0, r.stderr);
   const expected = [
     "#!/usr/bin/env node",
-    "/** kept doc */",
     "const a = 1;",
     "export const b = 2;",
     "",

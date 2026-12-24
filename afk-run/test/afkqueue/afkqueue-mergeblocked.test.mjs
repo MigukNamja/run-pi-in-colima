@@ -1,6 +1,3 @@
-/**
- * merge-blocked dedupe and escalation: the strand's own bug, the no-bug report, the once-guard and the sweep's threshold
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {

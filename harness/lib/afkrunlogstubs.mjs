@@ -49,14 +49,6 @@ export function laggedTailStub(dir, lag = "0.3", lagF = "6") {
   return stubDir;
 }
 
-/**
- * Seam: BSD/macOS `wc` right-aligns its count in a fixed-width field and prints
- * it that way even for a stdin redirect ("    1543"), where GNU wc prints
- * "1543". The follower's growth check reads that size as a string, so this shim
- * reproduces a BSD host on Linux: every numeric field is padded to width 8,
- * exactly as the three macOS samples do. Verified against macOS output widths,
- * and it changes nothing else about the run.
- */
 export function paddedWcStub(dir) {
   assert(typeof dir === "string" && dir.length > 0, `paddedWcStub was asked to build the right-aligned wc stub in ${JSON.stringify(dir)}, and an empty directory puts the stub where the fixture's PATH does not look — the follower would read the host's GNU wc, whose unpadded width is exactly the behaviour this stub exists to reproduce wrongly`);
   const real = spawnSync("bash", ["-c", "command -v wc"], { encoding: "utf8" }).stdout.trim();
@@ -73,16 +65,6 @@ real=${real}
   return stubDir;
 }
 
-/**
- * Seam: #322 — a warn-but-exit-0 awk (gawk on the mawk-style flush flag) must
- * never be handed the flag: the source-time probe adopts it only when the
- * probe is silent AND exits 0. The stub delegates to the real awk resolved on
- * the unstubbed PATH (absolute — no recursion) and reproduces the exact CI
- * warning. These tests assert the SILENCE contract ONLY — never drain timing
- * or flush latency: on a flag-rejecting host the delegation target may hold
- * pipe output (the mawk failure mode), and conflating the classes makes the
- * test host-fragile.
- */
 export function awkWarnStub(dir) {
   assert(typeof dir === "string" && dir.length > 0, `awkWarnStub was asked to build the warn-but-exit-0 awk stub in ${JSON.stringify(dir)}, and an empty directory leaves the stub off the fixture's PATH — the source-time probe would then meet the host's awk instead of the one that rejects -W interactive, and #322 would go untested`);
   const real = spawnSync("bash", ["-c", "command -v awk"], { encoding: "utf8" }).stdout.trim();

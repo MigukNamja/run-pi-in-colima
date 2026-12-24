@@ -1,7 +1,3 @@
-/**
- * Seam: the end-of-run landing (#824) — a dirty host at startup skips the land and the night keeps building, a parked
- * landing refuses while a run holds the lock, and the landing flag is on unless explicitly turned off.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";

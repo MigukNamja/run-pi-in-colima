@@ -1,26 +1,3 @@
-/**
- * Seam: the mutations and their postconditions for the #698 real-daemon
- * acceptance, kept out of the acceptance file so its cases read as one
- * paragraph (#657 judges a helper file by the same ceiling as any other).
- *
- * `refusalsOf` runs each mutation the ticket names and demands the refusal the
- * mount is responsible for — per case, naming the path and the stage — never an
- * unrelated error. `assertNothingLanded` then proves what the wall promises:
- * every declared source still holds its fixture bytes, no destination inside the
- * declared set exists, and the worktree is at its one commit. The promise is
- * about the declared set, not about the filesystem being untouched: `mv` copies
- * the source and then fails to unlink it, so a refused rename-out can leave a
- * copy in the writable area. That copy is outside the declared set, where the
- * lock makes no claim: the acceptance asserts it is byte-identical to the source
- * it came from, records it, and removes it before the tree is judged.
- *
- * The post-mutation reads run git with `safe.directory` pinned to this
- * disposable fixture's own root and with optional locks off. The sandbox
- * presents the worktree mountpoint as owned 0:0 while the session runs as 501,
- * so git's ownership preflight refuses the repository before it can report the
- * tree state; the exception is per command and per path, never `*` and never
- * global.
- */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 

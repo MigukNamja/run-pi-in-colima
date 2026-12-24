@@ -1,6 +1,3 @@
-/**
- * Seam: the source-level pins of the AFK_GATE_STAGING split (#823) — where endOfRunSync may be called, and what gateStaging may not touch.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

@@ -1,8 +1,3 @@
-/**
- * Seam: the part of .github/scripts/zanitysem.mjs that owns the pass's process group once the pass
- * runs detached. A bound that fires kills the group, and so must a committer who interrupts or walks
- * away mid-pass, because nothing else reaps a pass the run never finished.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

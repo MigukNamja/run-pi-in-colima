@@ -1,9 +1,3 @@
-/**
- * wire's candidate and prompt surface: every candidate listed with its state
- * and each valid pick writing its kind, the confirm prompt's accepted
- * answers, the single-candidate auto-select, the hook marker short-circuit,
- * the cron pin held verbatim and the calm no-op unwire.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,15 +1,3 @@
-/**
- * Seam: guards/launcherregistrations.test.mjs — the launcher-side bin/lib
- * registrations, cross-checked (#2226). The source graph of bin/afk.sh and
- * bin/tui.sh derives the modules and lib trees a provisioned launcher sandbox
- * must carry (a `|| warn` source is optional and never joins the set); every
- * derived file must appear in all three registries — SHIPMANIFEST_ENTRIES in
- * shipmanifest.sh (with the count errtrap.test.mjs pins), the LIB_FILES and
- * LIB_TREES pair in launcherfixture.mjs, and the LAUNCHER_MODULES and tree
- * pair in gitleakspin-launchers.mjs. A new launcher module that misses one
- * registration fails here with the missing registration named, instead of
- * passing every gate until an unrelated suite trips.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";

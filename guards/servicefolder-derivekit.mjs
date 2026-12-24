@@ -1,11 +1,3 @@
-/**
- * Service-folder family kit — the surface derivation.
- *
- * From the real (or synthetic) repo tree it derives each service folder's
- * public surface: consumed modules, demanded symbols and CLI tokens.
- * `deriveFolderSurfaces` is pure over its inputs — the fixtures feed it
- * synthetic trees, the suites feed it `realTree` from the surfacekit.
- */
 
 import assert from "node:assert/strict";
 

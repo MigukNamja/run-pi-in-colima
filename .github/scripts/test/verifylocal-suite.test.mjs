@@ -1,10 +1,3 @@
-/**
- * Seam: .github/scripts/test/verifylocal-suite.test.mjs — the change-scoped suite cell: a touched domain
- * runs its suite, an untouched one is named as skipped, --all runs every domain, an
- * absent map is never a silent pass (#523), and the runner pins TAP over an inherited
- * spec reporter (#535). A suite entry whose tests pass but whose process leaks is a
- * refusal, never a skip (#2021).
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

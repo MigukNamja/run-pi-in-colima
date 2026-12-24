@@ -1,6 +1,3 @@
-/**
- * capability reds: a host missing a tool and a broken container hand over ready-for-human — no repair issue, no spent session
- */
 import { describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import {

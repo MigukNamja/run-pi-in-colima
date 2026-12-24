@@ -1,10 +1,3 @@
-/**
- * Seam: .github/scripts/test/verifylocal-helpers.mjs — the shared fixtures for the verify-local family:
- * run() drives the real mirror script, withTempRepo() builds a provisioned git repo
- * fixture (the comment-gate tree, the mirror script and its lib/ siblings, the netguard),
- * withFakeRepowise() and minimalPathDir() fake the repowise boundary, PIN is the
- * always-run fixture suite the suite fixtures reference.
- */
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

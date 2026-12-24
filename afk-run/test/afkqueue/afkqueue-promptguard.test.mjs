@@ -1,6 +1,3 @@
-/**
- * the generated session prompts: the boundary's shape-gate command, the verification ladder, the cut-once staging branch, the runtime bound
- */
 import { test, describe, before, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

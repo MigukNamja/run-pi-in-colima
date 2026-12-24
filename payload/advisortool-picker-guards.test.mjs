@@ -1,11 +1,3 @@
-/**
- * /advisor-models' guardrails: a keyless Executor is saved but not
- * switched (the warning leads, never a success line), an unresolvable
- * ref warns the same way, cancelling any prompt writes nothing, non-UI
- * sessions no-op, an empty registry refuses before any prompt, and
- * without a .sandcastle session dir only the live copy is written — and
- * the notification says so.
- */
 
 import { after, test } from "node:test";
 import assert from "node:assert/strict";

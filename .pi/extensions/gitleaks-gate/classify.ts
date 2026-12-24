@@ -1,12 +1,3 @@
-/**
- * Gitleaks commit gate — the verdict vocabulary.
- *
- * BlockVerdict is the tool_call block shape the gate returns; the three
- * canned verdicts cover the bypass, --stdin and unsafe-rev refusals.
- * HookFailureVerdict/FailureKind carry the pre-scan classification
- * (comment-gate/test/commitgate-failures.test.mjs exercises them through
- * the entry's re-export).
- */
 export interface BlockVerdict {
 	block: true;
 	reason: string;
@@ -43,13 +34,6 @@ export interface HookFailureVerdict {
 	fix: string;
 }
 
-/** Classify a failed pre-scan by the hook's own output shapes, so the block
- *  reason names the real cause (#299). .githooks/pre-commit prints "gitleaks
- *  is not installed" for a missing or unusable binary; nocomments.mjs prints
- *  "nocomments: N comment(s)" for banned-comment findings; gitleaks prints
- *  "leaks found: N" (plus Finding/RuleID/Fingerprint fields under --verbose)
- *  when it actually finds secrets. Anything else keeps the hook's own output
- *  as the headline. Classification order mirrors the hook's own gate order. */
 export function classifyHookFailure(
 	code: number,
 	stdout: string | undefined,
@@ -89,7 +73,6 @@ export function classifyHookFailure(
 	};
 }
 
-/** Keep the last 2000 chars so a huge gitleaks report still fits a block reason. */
 export function trimTail(text: string | undefined): string {
 	return (text ?? "").trim().slice(-2000);
 }

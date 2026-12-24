@@ -1,20 +1,4 @@
 #!/usr/bin/env node
-/**
- * Seam: the binary-class apply step (#1446) — the host half of one apply
- * command per dependency class. A release|binary row in
- * vito/cezar/lib/tools.list moves by fetch-and-verify: the asset `digest`
- * fields come from the API (never transcribed), each arch's asset is
- * downloaded and hashed, a mismatch or a missing digest refuses with nothing
- * changed, and only then does the row move, the image rebuild through
- * vito/scripts/build-image.sh, and the version verify inside the container.
- * The index follows the row: deps.list keys the digests by name, so a row that
- * moves without its index row is a refusal naming the row and the digests, not
- * a bump that guards/depsmanifest.test.mjs would later refuse at the push.
- * Interface: node .github/scripts/apply-binary-dep.mjs <name> <version>
- * [--dry-run] [--gh B] [--curl B] [--docker B] [--build SCRIPT] [--root DIR];
- * 0 applied (or dry-run prints the row), 1 refusal (row and index restored if
- * the rewrite already happened), 2 usage
- */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";

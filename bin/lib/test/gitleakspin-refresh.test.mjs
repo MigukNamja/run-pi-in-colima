@@ -1,9 +1,3 @@
-/**
- * Seam: bin/lib/test/gitleakspin-refresh.test.mjs — the refresh's silence and TTL: offline,
- * HTTP-failure, throttle-body and toolless all leave rc 0 with no output and an
- * attempt-only cache, the window makes exactly one call and GITLEAKS_PIN_TTL_SECONDS is
- * honored, and a failed refresh advances the window too (#498).
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

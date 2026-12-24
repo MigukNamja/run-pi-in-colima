@@ -1,6 +1,3 @@
-/**
- * the host baseline: one line and a sha/verdict/census record before the first pick; a red suite files the main-red repair issue and its evidence
- */
 import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import {

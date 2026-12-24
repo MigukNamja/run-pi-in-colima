@@ -1,15 +1,3 @@
-/**
- * Seam: afk-run/src/humanonlymounts.mjs — the mount list and the provider
- * wrapper that put the read-only lock on the AFK sandbox (#698).
- *
- * Every locked path becomes one read-only bind from its host copy to the same
- * sandbox path, appended after the mounts the runner already passes, and a
- * declared path missing from the tree refuses the sandbox instead of silently
- * mounting nothing. The wrapper returns exactly the provider the real factory
- * builds: the dependency resolves user mounts at construction and keeps its
- * `create` closed over that list, so extending the options is the one
- * extension point that exists.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";

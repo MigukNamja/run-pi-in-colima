@@ -1,28 +1,3 @@
-/**
- * Seam: `.github/scripts/human-only-paths.json` -> a real read-only bind, run
- * inside a real container (#698).
- *
- * The host-only suites prove the mount list is derived from the declared set,
- * that the wrapper hands it to the provider the runner really uses, and that a
- * refused write is classified blocked. None of them prove Docker accepts the
- * nested read-only binds over the writable worktree mount and that a write
- * against one is refused — that needs a daemon.
- *
- * This suite is the ticket's acceptance arm: it builds the provider through
- * the wrapper exactly as the runner does, creates a real sandbox from it, and
- * runs the mutations the ticket names — edit, a new file inside a declared
- * directory, a delete, a rename into and out of a declared path — plus a
- * writable control, so a locked path is never confused with a broken sandbox.
- *
- * It is NOT part of the npm-test globs and never runs in CI: it needs a
- * daemon, which no CI host has. The name ends in `.acceptance.mjs` for that
- * reason (.github/scripts/test/testglob.test.mjs sweeps every `*.test.mjs` into the suites), and
- * humanonlymounts-docker.acceptance.sh beside it is the committed one-command
- * handoff that runs it and records the verdict in `tmp/698-acceptance.log`.
- *
- * Without a daemon it SKIPS BY NAME (a named skip, never a silent
- * pass). `AFK_ACCEPTANCE_IMAGE` names the image the sandbox runs in.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

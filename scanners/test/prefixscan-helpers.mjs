@@ -1,14 +1,11 @@
-/**
- * Shared fixtures for the prefixscan suites (#842): the throwaway tree
- * builder and the invocation helpers.
- */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { nonRepoDir } from "../../harness/lib/nonrepodir.mjs";
 
 const SCANNER = resolve(import.meta.dirname, "..", "src", "prefixscan.py");
+const SCANNER_LIB = resolve(import.meta.dirname, "..", "src", "prefixscanlib");
 export const BASELINE = ".prefixgroup-baseline.json";
 
 export function prefixScanTree(spec) {
@@ -21,7 +18,10 @@ export function prefixScanTree(spec) {
 }
 
 export const files = (dir, prefix, n, ext = ".mjs") => Object.fromEntries(Array.from({ length: n }, (_, i) => [`${dir}/${prefix}-f${i}${ext}`, ""]));
-export const scan = (root, args = []) => spawnSync("python3", [SCANNER, ...args, root], { encoding: "utf8" });
+export const scan = (root, args = []) => {
+  if (!existsSync(SCANNER_LIB)) throw new Error("scanners/src/prefixscanlib is gone — the entry's topic modules must stay importable (libcoveragemap row pins this path)");
+  return spawnSync("python3", [SCANNER, ...args, root], { encoding: "utf8" });
+};
 export const check = (root, args = []) => scan(root, ["--check", "--json", ...args]);
 export const base = (root, entries) => writeFileSync(join(root, BASELINE), JSON.stringify({ entries }));
 export const found = (r) => JSON.parse(r.stdout).violations;

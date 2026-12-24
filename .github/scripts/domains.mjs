@@ -1,17 +1,3 @@
-/**
- * Seam: domains.json + docs/architecture/gates.md (## Change-scoped selection).
- * The change-scoped selector #523 gives `npm run verify`: it resolves the
- * domains a diff touches, names every domain it does not run and why, and
- * executes the selected domains' suites plus the always-run contract group.
- * `plan --fallback-all` answers the push gate's scoped-vs-all question
- * with a one-line stdout protocol — exactly `scoped` or `all`, driven by the same
- * manifest the general planning path reads; anything else the hook treats as all.
- * Exit vocabulary mirrors verify-local's: 0 ran and passed, 1 refused or could
- * not plan, 3 nothing could run here (a missing dependency the manifest names).
- * A plan that cannot be computed — a missing base, a malformed manifest, a
- * touched path no domain owns — exits 1: an unscoped run must never become a
- * silent pass. Pin: test/domainmap.test.mjs.
- */
 import assert from "node:assert/strict";
 import { driftRefusal, drift, enforceBare, repoSnapshot } from "./domainslib/repodrift.mjs";
 import { appendFileSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";

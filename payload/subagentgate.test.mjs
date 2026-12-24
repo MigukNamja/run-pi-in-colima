@@ -1,9 +1,3 @@
-/**
- * Seam: .sandcastle/.pi/extensions/subagent/gate.ts — the project-scope trust
- * gate's refusal half: which sessions can answer the approval dialog, and what
- * the gate returns where nobody can, so a headless dispatch fails instead of
- * blocking on a dialog no client will ever send an answer to.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

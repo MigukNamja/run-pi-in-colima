@@ -1,8 +1,3 @@
-/**
- * Seam: bin/modelsup.sh (bin/lib/modelsuplib) — the child's own lifecycle.
- * A signalled supervisor forwards the signal and exits 143, a server that
- * ignores TERM is killed after the grace, and the server's output is capped.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

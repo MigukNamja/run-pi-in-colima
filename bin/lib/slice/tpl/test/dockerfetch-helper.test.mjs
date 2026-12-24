@@ -1,11 +1,3 @@
-/**
- * Dockerfetch family — the ghfetch helper's own contract.
- *
- * The baked helper must be a POSIX /bin/sh script (no dash-hostile syntax),
- * it must verify a digest passed as its final argument and discard the
- * artifact on a mismatch, and it must refuse a wrong argument count instead
- * of guessing.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,11 +1,3 @@
-/**
- * Seam: bin/lib/test/gitleakspin-launch.test.mjs — the launchers' contract: the notice prints
- * from the cache with zero network calls and never reaches the child, the probe arms
- * make zero calls even with a stale pin cached, a never-answering network still
- * completes promptly because the refresh is backgrounded and bounded, a wedged gh auth
- * status guard (#565) never holds the launcher, and the notice rides the launcher's
- * stdout only — never the child's env, stdin, or argv (#498).
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

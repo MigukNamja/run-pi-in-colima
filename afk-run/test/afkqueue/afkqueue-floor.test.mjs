@@ -1,6 +1,3 @@
-/**
- * the boundary floor: the P4 arithmetic, the ticket refused past (deadline − floor), the night report's phases, deepGateRequired's threshold and the budget's exceptions
- */
 import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

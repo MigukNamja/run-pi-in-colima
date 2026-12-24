@@ -1,21 +1,3 @@
-/**
- * Seam: .github/scripts/assertions-gate.mjs — the lexical assertion floor on
- * changed test files (#648, the gates.md row "assertions"). A test()/it()
- * block the branch's diff touches whose body carries no assertion is the one
- * failure class every other gate passes: the census pins refuse a missing file
- * and a missing reference, and a block that only calls a helper is green. The
- * gate refuses exactly that — a direct assertion token, a same-file helper
- * whose body asserts (resolved, not name-matched), a vetted hash-pinned
- * helper, or an allowlisted body satisfy it; anything else in scope is named
- * by file, line and title and refuses the run. These tests pin the lexer's
- * decisions (strings, comments, templates and regexes are masked before the
- * assertion scan, so a masked `assert` is invisible and a `{` in a string
- * cannot unbalance the brace walk), the diff's scope rule (a deletion-only
- * hunk anchors at its +c line, a pure rename is out of scope, an untouched
- * block is out of scope), the four escape hatches and their refusal reasons,
- * and the loud failure of unparsable input — plus the wiring contract that
- * makes the gate a push-gate step.
- */
 
 import assert from "node:assert/strict";
 

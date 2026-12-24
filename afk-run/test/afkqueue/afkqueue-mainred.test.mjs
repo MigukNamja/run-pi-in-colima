@@ -1,6 +1,3 @@
-/**
- * the main-red repair session: the evidence-carrying prompt with install lines filtered, the main-red subject vocabulary, the green landing that continues the night and the refusal that stops it
- */
 import { describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";

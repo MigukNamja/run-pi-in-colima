@@ -1,6 +1,3 @@
-/**
- * startup reconcile: the merge-blocked sweep diagnosed not aborted, the stale staging cleanup, the crashed sync absorbed, the final-turn guard's garbage tolerance
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";

@@ -1,11 +1,3 @@
-/**
- * Seam: .github/scripts/test/netguard.test.mjs — the owner entry for the test
- * phase's only network closure: the in-process suite guard's verdicts over the
- * dial fixtures — a public dial is refused naming the host and the loopback
- * remedy, loopback passes, and a non-loopback name is refused before
- * resolution. The kernel-level layer that once wrapped the phase's subprocesses
- * was removed on purpose (#1472); guards/noegressdeny.test.mjs pins it dead.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

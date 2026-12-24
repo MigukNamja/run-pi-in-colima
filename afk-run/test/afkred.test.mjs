@@ -1,7 +1,3 @@
-/**
- * Seam: classifyRed (#820) — a session is red only when its gate fails on the tip, fails again on one rerun, and passes on
- * the base, all against one pinned main; every environmental kind, a flake and a red base never read as red.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { classifyRed, RED_KINDS } from "../src/afkred.mjs";

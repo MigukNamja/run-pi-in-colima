@@ -1,11 +1,3 @@
-/**
- * Stream and model-registry fakes for the advisortool family: fakeEvents
- * (the async text-delta stream), streamRegistry (a pi modelRegistry with
- * streamSimple — the fast path), compatRegistry (no streamSimple — the
- * pi-ai compat path), listRegistry over the REFS list, the picker
- * constants, and toolContext (the session transcript a consultation
- * rides on).
- */
 
 import { join } from "node:path";
 import assert from "node:assert/strict";

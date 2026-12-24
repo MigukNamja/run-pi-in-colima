@@ -1,8 +1,3 @@
-/**
- * Seam: pickNext's staged and parked blockers (#822) — a ticket gated green on
- * afk/staging satisfies its dependents' native blockers though it stays OPEN
- * until the end-of-run merge; a parked ticket never does, transitively.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fixture, fakeGh, fakeRun, pickNext, runQ } from "./afkqueue-helpers.mjs";

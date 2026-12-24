@@ -36,11 +36,6 @@ export function assertBalanced(masked) {
   }
 }
 
-/**
- * The `test()`/`it()` blocks of a masked file: statement-start calls, each
- * spanning from the keyword to the call's closing paren. The mask guarantees
- * every paren in the walk is code, so balance is decidable.
- */
 export function extractBlocks(masked, original) {
   assert(typeof masked === "string" && typeof original === "string", "extractBlocks reads two strings");
   assert(masked.length === original.length, "the mask preserves length");

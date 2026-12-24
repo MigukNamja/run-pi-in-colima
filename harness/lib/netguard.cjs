@@ -1,17 +1,5 @@
 "use strict";
 
-/**
- * Seam: the suite's egress guard — a CommonJS preload composed by
- * .github/scripts/suite-guard.mjs as `NODE_OPTIONS --require`, so it runs in
- * the test runner, every test worker and every node subprocess the suite
- * spawns. It refuses non-loopback egress at the call site with
- * ERR_TEST_EGRESS_DENIED (the message names the host and the remedy) and lets
- * loopback (127.0.0.1, ::1, localhost) and unix sockets through, because
- * the contract tests dial servers they start themselves. A subprocess (curl,
- * gh, git) escapes the in-process hook; the kernel-level layer that once
- * covered that boundary was removed on purpose (#1472). Pin:
- * .github/scripts/test/netguard.test.mjs.
- */
 
 const assert = require("node:assert/strict");
 

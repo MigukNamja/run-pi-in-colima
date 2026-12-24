@@ -1,22 +1,3 @@
-/**
- * Seam: #498 — the gitleaks pin-freshness probe. One module
- * (bin/lib/gitleakspin.sh) owns the canonical pin (version + both sha256
- * checksums), a TTL-gated single-flight release check over a cache file, and
- * the one-line stale-pin notice. The contract under test here: the notice
- * prints from the cache with zero network calls; the refresh is silent on
- * every failure (offline, throttled, error-body, toolless), advances the TTL
- * window on failure, makes exactly one bounded call per window with no
- * timeout(1) and no jq, never wedges a launch (backgrounded, all fds
- * redirected), never leaks into the child's env/stdin/argv, and never
- * changes the caller's exit status. Every branch of gitleakspin_fetch_tag is
- * bounded by the same fetch timeout — the gh arm's auth-status guard included
- * (#565): a wedged guard is killed near its bound and falls through to the
- * curl arm, so no network stall on either probe outlives the bound. The
- * launcher probe arms make zero calls.
- * The literal pin sites (action.yml, hook, Dockerfiles) are asserted against
- * the module's pin by .github/scripts/test/citestjob.test.mjs; this suite only checks that
- * the canonical file exists at the pin the consumers claim.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

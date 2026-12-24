@@ -1,9 +1,3 @@
-/**
- * #478/#506: the tracer's absence — a failing suite with no bash table
- * names coverage empty without tainting the measured basis, the default
- * run never invokes the tracer, and the untraced failure still carries
- * TAP counts and a measured JS capture.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

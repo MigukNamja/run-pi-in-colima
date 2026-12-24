@@ -1,9 +1,3 @@
-/**
- * The imagebuild family's pi-state sibling: the manifest's version column
- * resolves from the HOST's installs under bare names (pinned tokens
- * included, #232) and degrades instead of failing, the freshness
- * round-trip, and the drift render that forces a rebuild (#153).
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

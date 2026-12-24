@@ -1,10 +1,3 @@
-/**
- * ask_advisor's dispatch: the empty call as a general review
- * (conversation, git summary, advisor system prompt), advisor.json read
- * at call time, the draft as an untrusted redacted capped claim, the
- * conversation redaction, the gitContext levels, and the missing-config
- * refusal before any stream.
- */
 
 import { after, test } from "node:test";
 import assert from "node:assert/strict";

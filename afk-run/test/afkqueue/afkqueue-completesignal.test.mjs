@@ -1,6 +1,3 @@
-/**
- * Seam: a ticket session that ends on a blocked or failed marker plus the completion signal and commits nothing is a skip (#850) — never closed, never merged, never re-run; the queue moves to the next ticket.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fixture, fakeGh, fakeRun, runQ } from "./afkqueue-helpers.mjs";

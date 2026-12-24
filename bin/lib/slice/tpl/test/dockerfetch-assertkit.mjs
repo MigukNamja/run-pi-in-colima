@@ -1,10 +1,3 @@
-/**
- * Dockerfetch family kit — the shared assertions.
- *
- * `assertInstalls` proves a stage's bin holds the served payload's bytes and
- * uvx's symlink; `assertParsedAsPosixSh` proves an extracted fragment parses
- * under sh and, where dash exists, under dash — the image shell.
- */
 
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readlinkSync, rmSync, writeFileSync } from "node:fs";

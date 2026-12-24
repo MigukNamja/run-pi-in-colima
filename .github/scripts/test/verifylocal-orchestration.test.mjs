@@ -1,9 +1,3 @@
-/**
- * Seam: .github/scripts/test/verifylocal-orchestration.test.mjs — the mirror's orchestrator semantics: a
- * clean change is green and the orchestrator invents no failure, a refusing step turns
- * the run red with its exit code intact, a missing tool skips loudly, and --strict turns
- * that skip into a FAILED step while leaving a runnable step green (#413, #416).
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

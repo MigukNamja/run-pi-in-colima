@@ -1,9 +1,3 @@
-/**
- * The fake tool binaries' bodies (#667 cleave): repowise's call log, init,
- * health and coverage-ingest behaviour, npm's suite/complexity behaviour
- * with optional V8 emission, the freshness probe file, and bashcov's table
- * shapes. Pure string builders — no imports, no verdicts.
- */
 
 
 function repowiseStubLines() {

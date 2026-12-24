@@ -1,10 +1,3 @@
-/**
- * Seam: deps.list — the dependency index (#1444). The manifest holds no pin of
- * its own: every row's `pin` is a locator into the tree, so a bump moves the
- * existing literal and the index follows. A locator that finds nothing is a
- * failure, not a skip, and no field but the locator or the exclusion may
- * restate a version.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";

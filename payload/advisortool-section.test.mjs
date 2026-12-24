@@ -1,8 +1,3 @@
-/**
- * The before_agent_start advisor section: set when ask_advisor is active,
- * deleted when it is not, and the whole standing cost — both tool
- * serializations plus the section — inside its budget.
- */
 
 import { after, test } from "node:test";
 import assert from "node:assert/strict";

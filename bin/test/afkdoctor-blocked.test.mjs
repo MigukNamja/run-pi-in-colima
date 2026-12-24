@@ -1,9 +1,3 @@
-/**
- * The BLOCKED verdict family: the probe's first ERROR line served collapsed
- * and truncated, ANSI stripped, the rc surfaced when no ERROR line exists,
- * the watchdog timeout, and the missing or non-executable probe refusing
- * before any state is touched.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

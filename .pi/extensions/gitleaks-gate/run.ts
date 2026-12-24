@@ -1,32 +1,12 @@
-/**
- * Gitleaks commit gate — the flow module (enforcement inventory:
- * docs/architecture/gates.md). Three behaviors on every bash tool call
- * (#299): hook-bypass regexes refuse --no-verify/-n, core.hooksPath
- * overrides and PI_CODING_AGENT-stripping env forms; commit-creating
- * commands pre-run .githooks/pre-commit against the staged index with the
- * failure classified (gitleaks missing / banned comments / secret / other);
- * and cherry-pick — which fires no git hook — scans its incoming revs
- * directly. The pre-scan sees the index at tool-call time; the real hooks
- * remain the authoritative content gate for self-staging commands, and the
- * pre-commit and pre-push hooks gate what lands. The tables live here; the
- * verdict vocabulary and the hook-failure classifier live in ./classify.ts.
- */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { BYPASS_VERDICT, CHERRY_STDIN_VERDICT, CHERRY_UNSAFE_VERDICT, classifyHookFailure, trimTail, type BlockVerdict } from "./classify.ts";
 
-/** Commands that will create a commit from the index/incoming content.
- *  Named exports exist for the classification suite (comment-gate/test/commitgate.test.mjs);
- *  pi loads only the default factory. */
 export const CREATES_COMMIT = [
 	/\bgit\b[^|;&]*\scommit\b/,
 	/\bgit\s+(?:rebase|merge|cherry-pick)\b[^|;&]*--continue\b/,
 	/\bgit\s+(?:merge|rebase)\b(?![^|;&]*--(?:abort|quit)\b)/,
 ];
 
-/** Known ways to skip the hook layer entirely. Not exhaustive by design —
- *  The local hooks are the enforcement floor; these catch the common
- *  cases, including git's unambiguous long-option abbreviations and the
- *  marker-stripping evasions that would otherwise reach the exempt path. */
 export const BYPASSES = [
 	/\bgit\s+commit\b[^|;&]*\s(?:-n|--no-v)/,
 	/\bgit\b[^|;&]*-c\s+core\.hooksPath\s*=/i,
@@ -38,11 +18,8 @@ export const BYPASSES = [
 	/\bunset\s+(?:-f\s+)?PI_CODING_AGENT\b/,
 ];
 
-/** Cherry-pick: no hook fires, so incoming revs need their own scan.
- *  Exported for the classification suite. */
 export const CHERRY_PICK = /\bgit\s+cherry-pick\b(?![^|;&]*--(?:abort|quit|continue)\b)/;
 
-/** Binary resolution shared by the cherry-pick scan path, mirroring .githooks/pre-commit. */
 const RESOLVE_GITLEAKS =
 	'export PATH="$HOME/.local/bin:$PATH"; ' +
 	'GL="$(command -v gitleaks || true)"; ' +
@@ -109,7 +86,6 @@ async function preScanVerdict(pi: ExtensionAPI): Promise<BlockVerdict | undefine
 	};
 }
 
-/** Pull the rev arguments out of a `git cherry-pick ...` command. */
 function extractCherryPickRevs(command: string): string[] {
 	const m = /\bgit\s+cherry-pick\b([^\n]*)/.exec(command);
 	if (!m) return [];

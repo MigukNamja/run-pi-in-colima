@@ -1,8 +1,3 @@
-/**
- * Seam: .github/scripts/test/verifylocal-suitehost.test.mjs — the suite step's host contract: a bash
- * reporting 3.2 skips loudly with the install line (FAIL under --strict), 5.2 runs the
- * suite to green (#559).
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,9 +1,3 @@
-/**
- * Seam: bin/lib/test/gitleakspin-notice.test.mjs — the notice contract: the one-line stale-pin
- * notice prints from the cache with zero network calls, a fresh pin is silent at rc 0,
- * and with no cache at all the notice stays silent while the first refresh runs one call
- * away (#498).
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

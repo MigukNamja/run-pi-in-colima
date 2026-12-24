@@ -1,10 +1,3 @@
-/**
- * Seam: bin/lib/test/gitleakspin-helpers.mjs — the pin-freshness probe's module fixtures: the
- * canonical MODULE path and BASH, the cache path/now/noticeLine vocabulary, resolveCmd
- * and the boring-coreutils tool dir (no gh, no curl, no timeout(1)), moduleHarness's
- * scrubbed-PATH runner over the shipped copy, and the cacheBody/logLines cache spies the
- * module and launcher families share.
- */
 
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -31,10 +24,6 @@ function resolveCmd(name) {
   return null;
 }
 
-/**
- * Runs a module at an arbitrary path (the shipped copy, not the canonical
- * one) with cwd=dir and a scrubbed tool dir.
- */
 const BORING_TOOLS = ["bash", "sh", "date", "sed", "tail", "head", "cat", "mkdir", "mv", "rm", "find", "mktemp", "sleep", "touch", "uname", "dirname", "grep"];
 
 function linkTool(binDir, t) {
@@ -101,14 +90,6 @@ const logLines = (path, needle) => {
   return readFileSync(path, "utf8").split("\n").filter((l) => l.includes(needle));
 };
 
-/**
- * A scrubbed-PATH module harness: the tool dir carries symlinks to the
- * boring coreutils only — no gh, no curl, no timeout(1) — so every network
- * and bounding behavior must come from the stubs this suite writes. Runs the
- * given script with cwd=dir (the cache's default relative path resolves
- * there) under set -euo pipefail, so a non-zero from any gitleakspin call
- * fails the wrapper and shows up as a non-zero status.
- */
 function moduleHarness({ stubs = [], env = {}, now = null } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "gitleakspin-unit-"));
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });

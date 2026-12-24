@@ -1,6 +1,3 @@
-/**
- * the landing candidate: staging verbatim when main has not moved, a same-tree strand is no candidate, a conflicting rebase skips with its why
- */
 import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import {

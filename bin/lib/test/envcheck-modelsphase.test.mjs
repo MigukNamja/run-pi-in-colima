@@ -1,8 +1,3 @@
-/**
- * #334 run-4: phase_models_file's store-aware preservation and legacy
- * copy-all path, the structural pins over the phase wiring, and the stage-2
- * conditionals (names-only manifest, stale valued GH_TOKEN warn).
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

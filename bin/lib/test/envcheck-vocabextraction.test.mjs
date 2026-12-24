@@ -1,8 +1,3 @@
-/**
- * #347: the tracked forwards.mjs is the FORWARDABLE_NAMES vocabulary —
- * the bash extraction reads it exactly and every absence/broken-export
- * shape fails closed.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

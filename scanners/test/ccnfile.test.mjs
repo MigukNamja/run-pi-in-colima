@@ -1,10 +1,3 @@
-/**
- * The on-edit length pass (`scanners/src/ccnfile.py`), the layer-1 twin of the
- * `filelength` gate: what an editor session sees the moment it saves. It runs
- * the same two judgements over the files a session touched — the absolute
- * ceiling, and the cap-crossing rule that measures what the change adds rather
- * than what the file weighs when it lands.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

@@ -6,16 +6,6 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { cpTree } from "../../../harness/lib/cptree.mjs";
 
-/**
- * Seam: .pi/extensions/onedit/note.ts and the tool_result handler in run.ts
- * that appends its note. #2035: the note had no bound, so a check that scanned
- * a freshly provisioned dependency tree — 3374 paths `git status` reported as
- * the agent's own edits — appended 1.3 MB to one tool result, the next request
- * asked for 437271 tokens against a 131071 limit, and the run died on a prompt
- * every Continue replayed unchanged. The note stays advisory, so the bound has
- * to keep the findings reachable rather than drop them: past the cap the whole
- * list goes to tmp/onedit-findings.txt and the note names what it withheld.
- */
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const stripSkip = process.features.typescript === "strip" ? false : "node has no native type stripping";
 const LIST = join("tmp", "onedit-findings.txt");

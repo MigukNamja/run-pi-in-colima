@@ -1,10 +1,3 @@
-/**
- * Seam: the names docs/architecture/gates.md uses — the hooks, the npm gate
- * scripts and the repo paths it cites — each resolved against the tree, and
- * every gate row's owning suite matched by an npm test glob. A doc that names a
- * deleted path, an undefined script or a suite no glob runs fails here; so does
- * a decision record creeping back in.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";

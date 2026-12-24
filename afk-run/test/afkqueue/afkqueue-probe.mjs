@@ -1,8 +1,3 @@
-/**
- * Seam: the container probe's fixtures — the whole-tree output the sandbox
- * replays line by line, green and red, and the readers for the probe's record
- * and artifact.
- */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 

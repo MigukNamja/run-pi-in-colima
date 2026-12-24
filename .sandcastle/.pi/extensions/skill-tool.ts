@@ -1,22 +1,4 @@
 // REPO-OWNED SKILL-TOOL SHIM — source of truth is this repo; host copies are provisioned, never mirrored.
-/**
- * Skill Tool shim
- *
- * Pi has no "Skill" tool: skills are advertised by name/description/path and
- * the model loads them with `read`. Skills ported from harnesses that DO have
- * one (e.g. Claude Code) say "Call the Skill tool with `X`" — which, until
- * now, pointed at a nonexistent tool.
- *
- * This extension registers a real `skill` tool so that phrasing works
- * verbatim: calling it with name=X returns the contents of
- * <skills-root>/X/SKILL.md. Search order: <cwd>/.agents/skills/ first
- * (project overrides global), then ~/.agents/skills/. The result names the
- * file it loaded so relative references inside the skill
- * ("References are relative to ...") stay resolvable.
- *
- * Host-local: lives outside any repo, applies to every project on this
- * machine. The portable alternative is rewording the skills themselves.
- */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";

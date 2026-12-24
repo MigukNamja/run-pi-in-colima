@@ -1,18 +1,3 @@
-/**
- * Seam: the reachability step of the local CI mirror (gates.md row
- * "reachability", #646). `repowise health check` judges code shape only — its
- * change comparison never carries `untested_complexity` — so the step records
- * the comparison's answer, then reads the working-tree analysis for the
- * touched authored production files alone. These tests pin the step's
- * contract against a stubbed repowise and the captured 0.60.1 fixtures: the
- * judged set (touched `.mjs`/`.sh` production files, never test, fixtures,
- * `vito/front-end/` or `.sandcastle/`), the basis words on every finding
- * (`measured` / `estimated — pairing-based reach` / `unverified — capture
- * provenance not established` — only `measured` may support a refusal), the
- * advisory exit (findings never fail), and the fail-closed exits (a failed or
- * unreadable analysis is exit 1; an absent tool is verify-local's SKIP-loudly
- * 3, FAIL under --strict).
- */
 
 import assert from "node:assert/strict";
 

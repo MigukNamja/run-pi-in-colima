@@ -1,6 +1,3 @@
-/**
- * session retries: one failure retried, exhaustion skipped, refusals non-terminal until three, the configured backoff waited
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {

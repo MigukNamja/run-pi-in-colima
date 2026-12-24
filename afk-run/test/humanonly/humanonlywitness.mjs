@@ -1,11 +1,3 @@
-/**
- * Seam: what the daemon and the container say about a mount, kept beside the
- * mutation seam so each file stays under the ceiling (#657) and each answers one
- * question. `assertReadOnlyMounts` reads the container's own mount table;
- * `rawBindProbe` asks the daemon directly whether it can serve a path at all;
- * `diagnoseLiveSandbox` dumps the request and the result when a mount is missing,
- * because "never requested" and "requested and dropped" read differently.
- */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { spawnBackstopMs } from "../../../harness/lib/spawnbackstop.mjs";

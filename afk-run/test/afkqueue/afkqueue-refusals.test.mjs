@@ -1,6 +1,3 @@
-/**
- * refusal plumbing: the spent absorb stops clean, a failing deepRequired write warns, gh failures name the subcommand, prompt fallbacks cover empty and unreadable files
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";

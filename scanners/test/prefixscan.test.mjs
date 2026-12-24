@@ -1,7 +1,3 @@
-/**
- * Seam: scanners/src/prefixscan.py (#842) — the read-only prefix-grouping scanner (modules in scanners/src/prefixscanlib)
- * and its shrink-only baseline, driven against throwaway fixture trees.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { base, check, files, found, scan, prefixScanTree } from "./prefixscan-helpers.mjs";

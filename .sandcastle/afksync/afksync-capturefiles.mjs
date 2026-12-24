@@ -12,12 +12,6 @@ export function coverageCaptureDir(root) {
   return dir;
 }
 
-/**
- * The capture the whole-tree gate produces for one tree, keyed by the judged
- * tree oid so the coverage gate can never score a diff against a capture of a
- * different tree: <tree>.info is the lcov, <tree>.json the record naming the
- * run that produced it.
- */
 
 export function coverageCapturePaths(root, tree) {
   assert(typeof root === "string" && root !== "", `the capture paths were asked under root ${JSON.stringify(root)}; it names the judged tree`);
@@ -84,14 +78,3 @@ function prune(dir, keepTree) {
   }
 }
 
-/**
- * The capture half of the whole-tree gate (#654): re-runs the suite in the
- * same throwaway worktree under a workdir-relative NODE_V8_COVERAGE — via suite-guard,
- * which drives the nine suite globs' node --test children — then converts the V8
- * dumps to lcov with harness/lib/v8tolcov.mjs (whose twin remap already
- * attributes .sandcastle/ twins to their source twins), and records both
- * keyed by the judged tree for the coverage gate to score against. Runs only
- * after the suite itself has passed; any capture failure refuses (kind
- * "suite") without recording the pass, so a repair attempt cannot strand the
- * landing on a tree whose capture never comes.
- */

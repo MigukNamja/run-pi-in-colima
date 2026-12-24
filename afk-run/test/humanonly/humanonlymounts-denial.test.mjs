@@ -1,13 +1,3 @@
-/**
- * Seam: afk-run/src/humanonlydenial.mjs — the transcript evidence that the
- * read-only lock refused a write (#698).
- *
- * The cases are the ticket's four mutations as the session transcript records
- * them (the toolResult text is the evidence, never the model's prose), plus
- * the negatives that must stay ordinary failures: a permission error on an
- * undeclared path, a denial-shaped line printed by a read, a declared path
- * merely mentioned, and an uncorrelated result.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { humanOnlyDenial } from "../../src/humanonlydenial.mjs";

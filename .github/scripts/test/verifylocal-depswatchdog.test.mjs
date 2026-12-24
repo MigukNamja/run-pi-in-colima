@@ -1,7 +1,3 @@
-/**
- * Seam: .github/scripts/verifylocallib/deps.sh run_hint_bounded — returning from a fast hint leaves
- * no watchdog process behind, however large VERIFY_DEPS_TIMEOUT_SECS is (#1233).
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,9 +1,3 @@
-/**
- * #657: the file-length pass — code at 300 lines, JSON data at 400, the
- * generated JSONs excluded by name, and the extensionless .githooks/ scripts
- * and the awk and template files judged. The ceiling is absolute: no baseline,
- * no recorded length, no exemption for a file that used to be longer.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";

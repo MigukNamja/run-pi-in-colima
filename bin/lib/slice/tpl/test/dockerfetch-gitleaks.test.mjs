@@ -1,12 +1,3 @@
-/**
- * Dockerfetch family — the gitleaks install layer.
- *
- * Run against the stubbed network: the pinned release installs, verifies
- * against its baked digest and asserts its version; a digest mismatch, a
- * wrong served version or an unsupported architecture all fail the build
- * loudly with nothing installed; and the install rides the helper's API
- * fallback when the release URL flaps.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

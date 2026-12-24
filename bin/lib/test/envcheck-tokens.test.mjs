@@ -1,7 +1,3 @@
-/**
- * The M8 placeholder verdicts and the A1 quoted-value refusals over the
- * problem classifier, plus env_declared_names' key-name filter (#528).
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

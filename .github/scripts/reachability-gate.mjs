@@ -1,47 +1,4 @@
 #!/usr/bin/env node
-/**
- * reachability-gate.mjs — which complex changed functions no test reaches,
- * and what the tool's claim rests on (gates.md row "reachability", #646).
- *
- * The health ratchet (`repowise health check`) judges code shape only: its
- * change comparison never carries an `untested_complexity` finding, because
- * an estimate never makes a finding introduced or worsened and the git-only
- * comparison has no coverage input at all. This step runs that comparison
- * anyway — cheaply, to record what the installed tool answers — and then
- * reads the working-tree analysis, the only surface where the biomarker
- * exists, for the touched files alone. It is a snapshot: no base comparison
- * is available for test reachability, and the output says so.
- *
- * Judged set: the files `git diff --name-only BASE...HEAD`, the worktree diff
- * against HEAD and `git ls-files --others --exclude-standard` name, kept when
- * authored production code — `.mjs` or `.sh`, never a `test/` or `fixtures/`
- * path segment, never `.test.mjs`, never `vito/front-end/` or `.sandcastle/`.
- *
- * Every finding carries one basis word, and only one of them may ever
- * support a refusal:
- *   measured                                   — a coverage capture's line
- *                                                sets measured the function's
- *                                                lines uncovered
- *   estimated — pairing-based reach            — the finding's tier says a
- *                                                test calls it or the pairing
- *                                                graph reaches it
- *   unverified — capture provenance not
- *   established                                — no capture measured it and
- *                                                no pairing reaches it: the
- *                                                unreached claim rests on
- *                                                nothing
- *
- * Advisory: findings never fail this step. A refusal on a measured finding
- * stays a human act. The step fails closed only when the analysis could not
- * complete or its output could not be read.
- *
- * Interface (verify-local's step `reachability` is the only caller):
- *   node .github/scripts/reachability-gate.mjs --base <ref> --repowise <bin>
- *   exit 0 — complete validated analysis (snapshot, advisory)
- *   exit 1 — git failed, the analysis failed, or its output was unreadable
- *   exit 3 never comes from here — verify-local returns it when repowise is
- *   absent, before this script runs
- */
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

@@ -1,9 +1,3 @@
-/**
- * Fixture repo + spawn harness for the afkdoctor family: the stubbed
- * tool-path/launchctl/crontab/docker/probe environment (makeAfkDoctorRepo over the
- * PROBE_STUBS bodies), runDoctor and theLine. The scheduler-state fixtures
- * (plist/pin/cache/zshrc/log) live in afkdoctor-state.mjs.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

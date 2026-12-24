@@ -23,7 +23,7 @@ export function bannedSpans(text, lang) {
 
 export function bannedSpansFrom(spans) {
   assert(Array.isArray(spans), `the banned spans were reduced from ${typeof spans}, not a list — callers hand it the span list a lexer answered`);
-  const banned = spans.filter((s) => s.kind === "comment");
-  assert(banned.every((s) => Number.isInteger(s.start) && Number.isInteger(s.end) && s.end >= s.start), `a kept comment span lost its offsets — findings clips the file text over start and end`);
+  const banned = spans.filter((s) => s.kind === "comment" || s.kind === "doc");
+  assert(banned.every((s) => Number.isInteger(s.start) && Number.isInteger(s.end) && s.end >= s.start), `a banned span lost its offsets — findings clips the file text over start and end`);
   return banned;
 }

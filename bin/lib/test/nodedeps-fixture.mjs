@@ -14,17 +14,6 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-/**
- * Seam: #564 (was #138/#272/#316/#508) — node_modules is ONE tree read by TWO
- * runtimes (the macOS host and the linux container) through the sandbox bind
- * mount, but it no longer has to carry a native esbuild binary per reading
- * platform. Every launch gate resolves ESBUILD_BINARY_PATH per runtime: from
- * the npm-installed platform package when it is present and version-valid,
- * else from the version-keyed cache in .sandcastle/esbuild-cache that the
- * gate refuses with a remedy when neither exists. Nothing is downloaded on the launch path; the
- * cache dir is named for the version node_modules/esbuild pins, so a stale
- * vendored binary cannot outlive a version bump.
- */
 
 export const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 export const ND = resolve(ROOT, "bin", "lib", "nodedeps.sh");

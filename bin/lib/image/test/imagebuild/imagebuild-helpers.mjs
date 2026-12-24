@@ -1,10 +1,3 @@
-/**
- * The imagebuild suite family's one import surface (#667 cleave of
- * bin/lib/image/test/imagebuild.test.mjs): the module paths (bin/lib/image/imagebuild.sh +
- * bin/lib/image/imagebuildlib), the docker/npx/pi stub harness (stubs, runImagebuildCase,
- * calls), the hash fixture helpers and the Dockerfile/package fixtures
- * the topic siblings share. Test bodies live in the topic siblings.
- */
 
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";

@@ -1,6 +1,3 @@
-/**
- * the retry's death notice: what the previous attempt was doing rides the next prompt and clears on landing, on skip and on exhaustion
- */
 import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import {

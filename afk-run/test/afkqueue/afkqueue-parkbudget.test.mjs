@@ -1,7 +1,3 @@
-/**
- * Seam: afkqueue's park-after-the-repair-budget (#712) — a suite, shape or coverage refusal of a session's OWN strand
- * parks only once the #267 budget (two failed repairs) is spent; host-environmental refusals stop the night instead; night.md lists the parked refs.
- */
 import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";

@@ -1,8 +1,3 @@
-/**
- * #334/#357: the provider sweep keeps the runner-parse semantics, the
- * empty-name reporter's runner-declared verdict, and the resolveEnv shape
- * canary.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,9 +1,3 @@
-/**
- * Seam: the mirror's zanity step under --staged, the commit-time form the pre-commit hook runs. The
- * index is judged, not the worktree, so a finding an unstaged edit would erase still refuses the
- * commit that carries it, a --production error refuses it whatever the baseline holds, and a baseline
- * grown in the same commit is refused by the ratchet even when the worktree copy hides the growth.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

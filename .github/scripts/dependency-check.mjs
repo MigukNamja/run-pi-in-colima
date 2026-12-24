@@ -1,48 +1,4 @@
 #!/usr/bin/env node
-/**
- * Seam: the dependency freshness check (#1445, part of #1449) — one checker over
- * one manifest, where `npm outdated --json` cannot stand in: it answers whether
- * the lock lags the range it declares, and a caret on a 0.x range allows
- * nothing, so a checker built on it calls a healthy tree healthy while
- * @ai-hero/sandcastle sits seven minors behind. The rows are the pins this repo
- * already carries — `vito/cezar/lib/tools.list` for the image tools (one row per
- * tool that carries a pin), the root manifest with its lockfile for every npm
- * dependency (one row per top-level dependency, the pin the lock resolved, the
- * transitive tree following the lock). Each row names the one read that can
- * judge it: a GitHub release, a fork branch tip, `npm view`, or `unchecked` with
- * a reason. `gh` for every GitHub read — it is authenticated and reaches GitHub,
- * where raw curl to the same host 403s — and a version read is a GET, the one
- * shape the credential proxy's npm route allows.
- *
- * Three states, never two. Current or stale come from a positive read. Declared
- * uncheckable is reported every run and exits 0: the lesson of #1403 is that a
- * source unreachable by design turns "unreadable means failure" into a nightly
- * red that trains everyone to ignore the checker. Unexpectedly unreadable — a
- * 403, an empty or malformed payload, a proxy refusal on a row expected to be
- * readable — exits 1. Every row is judged before the exit is decided, so one bad
- * row never suppresses the rest.
- *
- * Filing is one ticket per dependency, keyed on its name and never its version:
- * zanity shipped ten releases in six hours and a version-keyed marker would open
- * ten tickets. The body carries the version and is rewritten when a newer one is
- * read; a release inside the soak window is not proposed; a standing ticket
- * closes only on a positive read that the pin is current, never on the
- * dependency's absence from a read that failed. The soak window is applied only
- * to a row a read put behind, so a pin that IS current still closes its ticket.
- * When the standing tickets cannot be read at all, nothing is written and the
- * run exits 1: filing blind is how one outage becomes one duplicate ticket per
- * dependency per night.
- *
- * Interface:
- *   node .github/scripts/dependency-check.mjs [--dry-run] [--root DIR]
- *     [--repo OWNER/REPO] [--gh BIN] [--npm BIN] [--soak-hours N]
- *   0 — every row judged: current, stale (filed, updated or kept), held inside
- *       the soak window, or declared uncheckable
- *   1 — a row expected to be readable could not be read, the standing tickets
- *       could not be read, or a tracker write failed. A stale row is a finding,
- *       never a failure.
- *   2 — usage
- */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";

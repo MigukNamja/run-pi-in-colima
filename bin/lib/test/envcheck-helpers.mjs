@@ -1,10 +1,3 @@
-/**
- * The envcheck suite family's one import surface (#667 cleave of
- * bin/lib/test/envcheck.test.mjs): the module paths every sibling spawns, the runLib
- * harness and the .env fixture, the proxy-store fixture family, the key-gate
- * prelude and the forwards.mjs fixture. Test bodies live in the topic
- * siblings; nothing here knows a verdict.
- */
 
 import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";

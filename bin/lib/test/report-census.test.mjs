@@ -1,9 +1,3 @@
-/**
- * #505: the freshness census — the suite's two (freshness) pins are
- * exactly report.sh's skip pattern and its REPORT_FRESHNESS_TITLES
- * disclosure, delivered through NODE_OPTIONS so node's filter alone
- * excludes them.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

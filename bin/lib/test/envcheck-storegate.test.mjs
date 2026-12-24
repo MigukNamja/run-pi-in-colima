@@ -1,8 +1,3 @@
-/**
- * The #357 store gate: env_proxy_store_has_keys/env_proxy_store_live over
- * RPI_PROXY_STORE_DIR, env_store_provider_key_names' derivation and fail
- * closes, and GH_TOKEN's byte-identical legacy refusal.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

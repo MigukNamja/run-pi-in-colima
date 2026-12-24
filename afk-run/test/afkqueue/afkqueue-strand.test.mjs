@@ -1,6 +1,3 @@
-/**
- * whole-tree and shape-gate refusals route to one repair session, a human handoff, and the merge-blocked bug's label vocabulary
- */
 import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import {

@@ -1,6 +1,3 @@
-/**
- * the probe-red repair: its green buys exactly one re-probe, a still-red container is declared red and recorded for the boundary, a capability red files nothing
- */
 import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

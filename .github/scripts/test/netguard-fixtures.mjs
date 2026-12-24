@@ -1,10 +1,3 @@
-/**
- * Seam: .github/scripts/test/netguard-fixtures.mjs — the shared fixtures for the
- * in-process suite guard's verdicts: runFixture() drives a child node under the
- * guard's require hook, PUBLIC_DIAL_FIXTURE and LOOPBACK_FIXTURE are the
- * guard's dial catalogs. The guard is the test phase's only network closure
- * (#1472): the kernel-level layer that once wrapped subprocesses is gone.
- */
 
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";

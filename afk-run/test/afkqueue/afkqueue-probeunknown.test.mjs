@@ -1,6 +1,3 @@
-/**
- * unknown probes: one retry, a second unknown treated as red, the retry's green standing so the night proceeds
- */
 import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import {

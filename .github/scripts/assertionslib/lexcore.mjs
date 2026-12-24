@@ -48,12 +48,6 @@ export const regexAllowedAfter = (prevSig, prevWord, prevSig2) => {
   return allowed;
 };
 
-/**
- * Same-length mask of everything that is not code: line/block comments
- * (JSDoc included), strings, template literals (with ${} recursion) and
- * regex literals. Masked characters become spaces; newlines survive, so
- * every offset and line number in the masked text is the original's.
- */
 export function lineOfIdx(text, idx) {
   assert(typeof text === "string" && Number.isInteger(idx) && idx >= 0, `lineOfIdx counts the newlines before offset ${idx} of a text, which is an index into the same text and never a negative one; a negative index would answer line 1 for an offset no caller holds`);
   let line = 1;

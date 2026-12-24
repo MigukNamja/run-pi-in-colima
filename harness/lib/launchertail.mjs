@@ -1,8 +1,3 @@
-/**
- * Seam: harness/lib/launchertail.mjs — the committed launcher's recovery tail, the text after
- * `source bin/lib/afksync.sh` that carries the #186 watcher. The live harness assembles a script
- * from it and the afksync suites assert on it, so the cut lives once.
- */
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

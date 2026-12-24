@@ -1,10 +1,3 @@
-/**
- * The Executor is the standing main model (#1335): session_start re-applies
- * the advisor.json Executor on startup/new/reload (a pinned launcher never
- * wins a /new), leaves resume/fork alone, and a plain /model pick is
- * temporary — the sync that rewrote the saved Executor is gone, so only a
- * deliberate /advisor-models pick changes it.
- */
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

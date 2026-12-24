@@ -1,6 +1,3 @@
-/**
- * Seam: a ready-for-agent ticket whose #<n>: commits are already on main is settled at pick time (#873) — closed with the shas, or handed to a human when the evidence is ambiguous, and never started as a session.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fixture, fakeGh, fakeRun, runQ } from "./afkqueue-helpers.mjs";

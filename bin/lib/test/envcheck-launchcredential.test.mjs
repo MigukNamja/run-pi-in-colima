@@ -1,9 +1,3 @@
-/**
- * The store-aware launch-credential gate's custody order (#219/#357): the
- * store's forwards.env when live, the .env demand only without a store — and
- * no launcher declares a Tailscale credential any more (#1332: the sandbox no
- * longer joins the tailnet; the Tailscale name is retired from the vocabulary).
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

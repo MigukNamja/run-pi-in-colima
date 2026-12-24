@@ -1,8 +1,3 @@
-/**
- * Seam: bin/lib/test/zanitynotice-helpers.mjs — the zanity release-notice module fixture: the
- * scrubbed-PATH harness over the shipped module, a tools.list manifest whose zanity row the
- * notice reads its pin from, the cache path and notice-line vocabulary, and the seed/log spies.
- */
 
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";

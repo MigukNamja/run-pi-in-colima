@@ -1,10 +1,3 @@
-/**
- * The imagebuild family's pure-query sibling: image_tag_from_runner's
- * imageName extraction (an empty tag is the caller's death) and
- * image_up_to_date's freshness verdict — fresh only when the image exists
- * AND the hash file matches, including the launchers' if/&& idiom under
- * set -e.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

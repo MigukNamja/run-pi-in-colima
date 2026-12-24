@@ -1,13 +1,3 @@
-/**
- * Seam: domains.json + docs/architecture/gates.md (## Change-scoped selection).
- * The change-scoped verify is only safe if the map is true in both directions:
- * every tracked file is owned exactly once, every domain's suite is exactly the
- * globs package.json runs for it, every published contract names its consumers
- * and its pin, and the doc's table is the JSON's table. The planner's own
- * behaviour — touched path → domain, contract escalation, global triggers,
- * exemptions, and the fail-closed paths — is exercised in throwaway git repos,
- * so a diff can never be scoped by a map that has drifted from the tree.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

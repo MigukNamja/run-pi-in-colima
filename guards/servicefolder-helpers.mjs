@@ -1,11 +1,3 @@
-/**
- * Service-folder family kit — ship-manifest plumbing.
- *
- * The ship list is the single source of truth for what ships;
- * every helper here reads `shipmanifest.sh` (memoized per process) or the
- * git worktree and hands raw facts to the suites. The family's script paths
- * and README-contract section names live here too.
- */
 
 import assert from "node:assert/strict";
 

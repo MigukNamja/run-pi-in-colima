@@ -1,8 +1,3 @@
-/**
- * Seam: bin/lib/test/gitleakspin-helpers.test.mjs — removeTree's retry budget: the loop's bound
- * caps the retries, and the attempt after them is unconditional, so a zero budget still removes
- * the tree rather than returning with it on disk (#1658).
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

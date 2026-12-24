@@ -1,12 +1,3 @@
-/**
- * Host-side coverage of the two links in the #698 acceptance that can only be
- * spent on a real-daemon run: the exact argv the container is handed, and the
- * classification of the refusal text it returns. Both have cost a human round
- * trip already — a doubled `git` token and a per-case matcher that accepted an
- * unrelated error — so they are pinned here against the verbatim output of the
- * last run (run 7, ebdc217/e5aeb72), where the matchers and the classifier are
- * exercised without docker.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";

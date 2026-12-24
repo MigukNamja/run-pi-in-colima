@@ -1,6 +1,3 @@
-/**
- * Seam: launcher-owned start and terminal ISSUE lines (#885) — every picked ticket leaves one start per attempt and exactly one terminal line per start, on every exit path, rendered by the decorator and admitted by the console filter.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

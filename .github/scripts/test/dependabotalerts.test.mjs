@@ -20,11 +20,6 @@ const alert = (number, { severity = "high", cve = "CVE-2026-0001", state = "open
 
 const ticket = (number, marker, state = "OPEN") => ({ number: String(number), state, body: `a ticket\n\n${MARKER} ${marker}\n` });
 
-/**
- * A stand-in for gh that answers from fixtures written beside it. The alert
- * list and the issue search both come back in the shape `gh api --slurp`
- * really returns: one JSON array per page.
- */
 function ghStub(dir, { alerts = [], tickets = [], alertsByNumber = {}, fail = [], record = join(dir, "gh-calls.jsonl") } = {}) {
   writeFileSync(join(dir, "alerts.json"), JSON.stringify(alerts));
   writeFileSync(join(dir, "tickets.json"), JSON.stringify(tickets));

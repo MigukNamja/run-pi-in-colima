@@ -1,10 +1,3 @@
-/**
- * The imagebuild family's forced-rebuild sibling: the cache-defeat levers
- * (rmi -f + builder prune -f, both best-effort) and image_build_forced's
- * ID-verified contract — defeat precedes the build, an unchanged ID is a
- * cache replay with the pinned-container remedy, and a first build skips
- * the comparison but still defeats the cache.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

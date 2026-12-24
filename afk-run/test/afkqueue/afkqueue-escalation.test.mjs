@@ -1,6 +1,3 @@
-/**
- * repair budget across boundaries: the chooser counts a landed repair as landed, a gate that cannot run spends no session, escalations update the strand bug
- */
 import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";

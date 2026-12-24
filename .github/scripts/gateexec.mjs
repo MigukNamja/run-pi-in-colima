@@ -1,8 +1,3 @@
-/**
- * Seam: .github/scripts/gateexec.mjs — how the gates that judge a tree spawn git and gh: the argv,
- * cwd and repository-scoping preconditions every gate call owes, and nothing else, so a gate reads
- * the spawn's own status, stdout and stderr instead of a second vocabulary for them.
- */
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

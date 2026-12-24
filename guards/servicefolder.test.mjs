@@ -1,19 +1,3 @@
-/**
- * Service-folder family — the ship manifest's folder contracts.
- *
- * `guards/servicefolder.test.mjs`, the owner suite, judges the manifest's own
- * promise: every service folder it names exists, owns its sources and
- * suites, carries the README contract — and the relocation recipe stays
- * reachable from the guard that enforces it. Topic siblings:
- *
- * - hostonly — the host-only folder contracts
- * - twins — the rendered-copy byte-identity suite
- * - interface — the README Interface section vs the derived surface
- * - derivefixtures — the derivation's classification rules, on synthetic trees
- *
- * Kits: helpers (manifest plumbing), lexkit (import lexing), derivekit
- * (surface derivation), surfacekit (real-tree cache + section readers).
- */
 
 import { test } from "node:test";
 

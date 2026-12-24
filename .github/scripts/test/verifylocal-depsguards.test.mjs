@@ -1,9 +1,3 @@
-/**
- * Seam: .github/scripts/test/verifylocal-depsguards.test.mjs — the deps step's failure modes: a failing
- * hint is a loud skip with its anchored install line (FAIL deps under --strict), a
- * wedged hint dies at VERIFY_DEPS_TIMEOUT_SECS, a malformed, hintless, or absent
- * manifest declares nothing, and a missing node skips loudly (#573).
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

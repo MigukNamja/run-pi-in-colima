@@ -1,10 +1,3 @@
-/**
- * /advisor-models' happy path: the five-prompt picker persisting the
- * picked refs to the live advisor.json copy and the workspace
- * advisor.pick.json (pretty-printed, newline-terminated, unknown keys
- * preserved), and the default/follow-session picks omitting their keys —
- * the executor keys replaced wholesale.
- */
 
 import { after, test } from "node:test";
 import assert from "node:assert/strict";

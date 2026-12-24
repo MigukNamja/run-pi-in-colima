@@ -1,7 +1,3 @@
-/**
- * env_require_key's canonical refusals (die stays host-owned), env_ref's
- * variable-name extraction, and the key-gate phase's sourcing pin.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

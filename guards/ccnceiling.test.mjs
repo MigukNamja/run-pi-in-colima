@@ -6,15 +6,6 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { ceilings } from "../scanners/test/ccnscan/helpers.mjs";
 
-/**
- * Seam: the CCN ceiling lives in one place, scanners/src/ccnscanlib/walk.py
- * (`CCN_CEILING`, read back through `ccnscan.py --ceilings`). Everything else
- * derives from it or is pinned to it here: the prose that states the number,
- * and the repowise health policy, which carries no number at all — repowise
- * hardcodes its own complex_method bar at CCN 9, so the repo disables that
- * biomarker, and brain_method with it, through a tracked rules file and leaves ccnscan the only judge of
- * a function's path count.
- */
 const ROOT = resolve(import.meta.dirname, "..");
 const RULES = ".repowise/health-rules.json";
 const read = (p) => readFileSync(join(ROOT, p), "utf8");

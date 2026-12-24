@@ -1,12 +1,3 @@
-/**
- * Dockerfetch family kit — the payload builders.
- *
- * The stubbed network serves real tarballs: fd/ripgrep/uv stand-ins built
- * on the spot, a gitleaks stand-in that reports a chosen version, the
- * upstream `.sha256` sidecars (honest or sabotaged), and the release.json
- * asset registry the API fallback reads. `hostArch` and `sha256` are the
- * raw facts the builders and the suites share.
- */
 
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";

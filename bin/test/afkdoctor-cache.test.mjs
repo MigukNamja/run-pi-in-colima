@@ -1,9 +1,3 @@
-/**
- * The OK verdict cache: served byte-for-byte within the TTL and never
- * re-probed, DOWN and BLOCKED never cached, expiry and TTL 0 re-evaluating, a
- * malformed cache line re-evaluated — plus the last-log age humanizer over
- * the newest afk*.log mtime.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

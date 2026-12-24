@@ -1,6 +1,3 @@
-/**
- * #1009: a repair session sees the failing gate steps' own output and ends on the completion signal
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";

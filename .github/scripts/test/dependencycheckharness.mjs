@@ -33,11 +33,6 @@ export const baseWorld = () => ({
   writesOk: true,
 });
 
-/**
- * A stand-in for gh and npm answering from one recorded world, and a manifest of
- * the shape this repo carries. Everything the checker reads is a fixture here;
- * nothing reaches the network.
- */
 export function dependencySandbox() {
   const dir = mkdtempSync(join(tmpdir(), "dependency-check-"));
   mkdirSync(join(dir, "vito", "cezar", "lib"), { recursive: true });

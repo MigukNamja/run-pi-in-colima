@@ -1,6 +1,3 @@
-/**
- * the prompt surfaces: the pick failure's diagnosis, token hygiene, the ticket/absorb/repair bodies and landedIssueNumbers' whole-number class
- */
 import { renderedEntryPath } from "../../../harness/lib/renderedentry.mjs";
 import { STOCK_CLI_SKIP } from "../../../harness/lib/stockcli.mjs";
 import { queueSource } from "./queuesource.mjs";

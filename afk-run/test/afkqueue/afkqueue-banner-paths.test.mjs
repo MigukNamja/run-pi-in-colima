@@ -1,6 +1,3 @@
-/**
- * Seam: the #885 pairing guarantee across exit paths — every ▶ ISSUE has a terminal line after it on every path the queue can end a ticket, a signalled process included, and lookalike lines never render as banners.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";

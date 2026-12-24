@@ -1,7 +1,3 @@
-/**
- * Seam: umbrella tickets at pick time (#876) — a ready-for-agent ticket with children is never a session: open children skip it with one log line,
- * all-done children close it with the evidence, and anything unclear hands it to a human or changes nothing.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { settleUmbrella } from "../../src/afkq/afkq-umbrella.mjs";

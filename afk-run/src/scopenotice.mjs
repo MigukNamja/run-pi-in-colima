@@ -1,9 +1,3 @@
-/**
- * The pre-night landing notice (#676): which of tonight's queued
- * tickets declare a scope a human has to land. Advisory by construction —
- * every failure arm is silence and exit 0, because AFK mode has nobody at the
- * terminal to answer. Exit 2 is the CLI's own bad usage, never a verdict.
- */
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

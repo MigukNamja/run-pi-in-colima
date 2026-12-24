@@ -1,9 +1,3 @@
-/**
- * Seam: the afkqueue suite family's git fixture kit. Every test builds a
- * throwaway repo with a main branch and an afk/staging twin, writes outbox
- * notes into it, and collects the queue loop's two streams. The family reaches
- * this kit only through afkqueue-helpers.mjs, the barrel every sibling imports.
- */
 import { spawnSync } from "node:child_process";
 import { scratchDir } from "../../../harness/lib/tmpsweep.mjs";
 import assert from "node:assert/strict";

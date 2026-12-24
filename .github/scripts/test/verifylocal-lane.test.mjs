@@ -1,8 +1,3 @@
-/**
- * Seam: .github/scripts/test/verifylocal-lane.test.mjs — the whole-tree run overlaps the repowise
- * steps with the suite yet prints every step in STEPS order with its own verdict and
- * took line, and a lane step's refusal still fails the run (#1041).
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,6 +1,3 @@
-/**
- * the deep gate: the marker persists once the run's distinct landed tickets reach the threshold, and its red refuses the landing into a repair session
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";

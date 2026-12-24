@@ -5,21 +5,6 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
-/**
- * Seam: #2035 — bin/lib/worktreeprovision.sh stages a copy of the host's
- * node_modules at $PWD/.node_modules.provision.XXXXXX and moves it into place
- * from there, so a worktree with a provision in flight holds a second copy of
- * every dependency at its own root. No entry matched that directory, so every
- * consumer of `git status` read it as the agent's work: the on-edit extension
- * (`.pi/extensions/onedit/run.ts`, whose changedFiles runs exactly the command
- * pinned here) handed 3374 dependency paths to its checks, appended the
- * findings to a tool result, and the next request asked for 437271 tokens
- * against a 131071 limit. These pins run the repo's REAL ignore file in a
- * throwaway repo, as guards/gitignore-core.test.mjs does for #1398, and assert
- * the directory is invisible to `git status --untracked-files=all` while an
- * ordinary file beside it is still proposed — plus a census over the tracked
- * paths, so the entry cannot already be hiding something committed.
- */
 const ROOT = resolve(import.meta.dirname, "..");
 const GITIGNORE = join(ROOT, ".gitignore");
 const CENSUS = /(^|\/)\.node_modules\.provision\.[A-Za-z0-9]+/;

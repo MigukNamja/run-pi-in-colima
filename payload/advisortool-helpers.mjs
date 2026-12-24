@@ -1,11 +1,3 @@
-/**
- * Sandbox harness for the advisortool family: the box — a throwaway module
- * tree carrying the shipped advisor extension under stubbed pi packages
- * (getAgentDir, typebox schemas, the pi-ai compat stream) — plus the
- * agent-dir + git fixtures and cleanup. The stream and model-registry
- * fakes live in advisortool-registries.mjs; the pi/event/command drivers
- * in advisortool-drivers.mjs.
- */
 
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

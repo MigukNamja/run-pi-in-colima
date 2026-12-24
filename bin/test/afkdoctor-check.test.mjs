@@ -1,10 +1,3 @@
-/**
- * The check state machine over the stubbed machine: the host-only guard, the
- * DOWN verdicts (nothing wired, paused launchd, paused cron), the OK verdicts
- * (launchd and cron, with the unpinned flag and the cache write), the
- * ambiguity refusal and the pin's authority (pinned OK, the three stale-pin
- * degradations).
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

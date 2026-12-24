@@ -1,9 +1,3 @@
-/**
- * The wire pin's contract on the check path: a pinned cron line held verbatim
- * is OK while commented-out, replaced and gone pins degrade with the named
- * remedy, and an unparsable pin is DOWN with the reason — never sourced,
- * never a crash.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

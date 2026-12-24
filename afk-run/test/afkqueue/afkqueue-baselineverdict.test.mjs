@@ -1,6 +1,3 @@
-/**
- * baseline verdict edges: over-target runs count and comment in pairs, the verdict line always prints, misconfiguration fails closed, the default gate is the whole-tree executor
- */
 import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";

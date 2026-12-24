@@ -1,6 +1,3 @@
-/**
- * a rejected or errored session over empty staging: the retry, the no-progress breaker, the cleanup-path refusal and the quiet sweep end
- */
 import { test, describe, before, after, it } from "node:test";
 import assert from "node:assert/strict";
 import { GOLDEN_PIN, pinRegex } from "../../../harness/lib/humanonlypins.mjs";

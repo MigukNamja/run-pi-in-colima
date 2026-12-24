@@ -1,8 +1,3 @@
-/**
- * Scheduler-state fixtures for the afkdoctor family: the launchd plist +
- * launchctl-list pair, the crontab, the wire pin, the verdict cache and the
- * zshrc hook block, plus the seeded-log mtime helper and escRe.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

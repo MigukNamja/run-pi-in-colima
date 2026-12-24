@@ -1,10 +1,3 @@
-/**
- * The report suite family's one import surface (#667 cleave of
- * bin/lib/test/report.test.mjs): the repo-root and bin/report.sh paths, the
- * stub/fixture/run/green harness over the fake tool binaries, and the git
- * and scoping fixtures the health-family siblings share. Test bodies live
- * in the topic siblings.
- */
 
 import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";

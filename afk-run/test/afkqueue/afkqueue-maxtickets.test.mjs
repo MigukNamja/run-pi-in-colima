@@ -1,6 +1,3 @@
-/**
- * AFK_MAX_TICKETS: the cap bounds ticket sessions per invocation, the default it feeds, and the junk values it names or falls back on
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {

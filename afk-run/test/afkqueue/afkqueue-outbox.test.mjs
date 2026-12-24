@@ -1,6 +1,3 @@
-/**
- * the outbox note contract: posted on landing and on skip, consumed, preserved on gh failure, cleared when stale, never a gh comment order
- */
 import { renderedEntryPath } from "../../../harness/lib/renderedentry.mjs";
 import { STOCK_CLI_SKIP } from "../../../harness/lib/stockcli.mjs";
 import { queueSource } from "./queuesource.mjs";

@@ -1,12 +1,3 @@
-/**
- * Dockerfetch family kit — the per-test stage.
- *
- * `makeDockerfetchFixture` assembles one disposable run: a stage with the ghfetch helper
- * planted in its bin, the stubbed PATH, the served payloads and the release
- * registry, plus the two runners (`run` executes a specialized Dockerfile
- * fragment under the stubs, `runHelper` invokes the helper directly) and the
- * curl log they share.
- */
 
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

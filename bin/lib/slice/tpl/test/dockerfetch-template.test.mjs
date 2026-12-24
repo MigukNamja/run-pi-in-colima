@@ -1,12 +1,3 @@
-/**
- * Dockerfetch family — the rendered template's static judgments.
- *
- * The tool-baking step must extract as one runnable POSIX fragment, the
- * helper's fetch order must be direct-first with a bounded retry and a
- * one-shot API fallback, fd's per-arch digest pins must reach the helper's
- * verification argument, and the ripgrep/uv checksum verifications must stay
- * standalone `set -e` statements.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

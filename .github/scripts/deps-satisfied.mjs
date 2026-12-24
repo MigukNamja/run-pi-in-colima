@@ -1,17 +1,3 @@
-/**
- * Seam: domains.json requires[] entries that declare servedBy — a requires
- * path whose dependency tree lives in another environment's copy (the AFK
- * image bakes the front-end's linux tree at /home/agent/node_modules). A served path must never be provisioned into
- * the shared tree: the marker file the image writes names the lockfile the
- * baked tree was built from, and this predicate compares it with the
- * lockfile on disk. The deps step (.github/scripts/verify-local.sh) and the
- * domains runner (.github/scripts/domains.mjs) both consult it, so host and
- * container agree on when a requires path is present (the shared tree has
- * it), served (the baked tree matches the current lockfile) or stale (the
- * baked tree names an older lockfile — the served tree is rebuilt by the
- * image, never repaired in place, and the refusers name both hashes).
- * Pin: guards/frontendtree.test.mjs and .github/scripts/test/verifylocal.test.mjs.
- */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync } from "node:fs";

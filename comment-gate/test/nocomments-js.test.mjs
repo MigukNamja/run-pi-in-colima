@@ -5,7 +5,6 @@ import { check, flaggedLines, scratch } from "./lib/gate-harness.mjs";
 
 const JS_KEPT = [
   ["shebang", "#!/usr/bin/env node\nconst x = 1;\n"],
-  ["JSDoc block", "/** Seam: kept API doc. */\nexport const x = 1;\n"],
   ["comment-looking text in a string", 'const u = "https://ex#ample//x";\n'],
   ["comment-looking text in a template literal", "const t = `a // b # c`;\n"],
   ["regex containing escaped slashes", "const re = /a\\/\\/b/;\n"],
@@ -25,6 +24,7 @@ const JS_BANNED = [
   ["line comment", "const a = 1; // nope\n", [1]],
   ["standalone line comment", "// nope\nconst a = 1;\n", [1]],
   ["block comment", "/* nope */\nconst a = 1;\n", [1]],
+  ["JSDoc block", "/** nope */\nconst a = 1;\n", [1]],
   ["comment after division chain", "const q = a / b; // nope\n", [1]],
   ["block inside template expression", "const t = `x ${y /* nope */} z`;\n", [1]],
   ["unterminated-looking regex line comment", "const q = a / b // nope\nconst r = 2;\n", [1]],
@@ -38,9 +38,12 @@ for (const [name, code, lines] of JS_BANNED) {
   });
 }
 
-test("js differential: node parses the JSDoc-kept file and rejects real comments", () => {
-  const kept = scratch("probe.mjs", "/** doc */\nexport const x = 1;\n");
-  assert.equal(spawnSync(process.execPath, ["--check", kept]).status, 0);
+test("js differential: node parses a JSDoc file but the gate now bans it", () => {
+  const doc = "/** doc */\nexport const x = 1;\n";
+  const file = scratch("probe.mjs", doc);
+  assert.equal(spawnSync(process.execPath, ["--check", file]).status, 0, "JSDoc is valid JavaScript — node --check parses it");
+  const r = check("probe.mjs", doc);
+  assert.equal(r.status, 1, `the gate bans JSDoc now, so this file must be flagged:\n${r.stdout}`);
 });
 
 const DQ = '"';

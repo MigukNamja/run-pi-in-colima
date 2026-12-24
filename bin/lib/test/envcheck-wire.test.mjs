@@ -1,8 +1,3 @@
-/**
- * The wiring pins: both launcher templates call the shared preflight in the
- * pinned order, the parse-owner refusals stay module-owned (#56/#90/#91),
- * the installer ships the module, and bin/afk.sh stays in template lockstep.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

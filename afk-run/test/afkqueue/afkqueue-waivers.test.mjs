@@ -1,6 +1,3 @@
-/**
- * probe waivers: a valid waiver excuses the container-only failure, an expired or malformed one refuses at read time, a host failure is never excusable
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";

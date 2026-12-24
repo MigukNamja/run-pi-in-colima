@@ -1,6 +1,3 @@
-/**
- * the probe's verdict plumbing: the four differential buckets, waiver consumption by step, and the default gate's executor form under AFK_PROBE_TIMEOUT_SECS
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {

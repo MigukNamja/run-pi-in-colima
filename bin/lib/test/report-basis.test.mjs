@@ -1,9 +1,3 @@
-/**
- * #2024: the basis's state token carries the verdict, never its prose — a
- * capture repowise never consumed is named present-but-unconsumed on the
- * verdict line, and prose alone (a basis emitted without a token) fails
- * loudly instead of buying a plausible verdict.
- */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

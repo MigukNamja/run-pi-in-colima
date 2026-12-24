@@ -1,6 +1,3 @@
-/**
- * closure fail-softness per issue, the straggler deferral, the final-turn guard, a rejected run reconciling what landed, and the pinned base that never leaks
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
