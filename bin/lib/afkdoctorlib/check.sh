@@ -34,6 +34,7 @@ afkdoctor_check_target() {
 }
 
 afkdoctor_check_report() {
+  if [[ -n "${PROBE_SETUP_ERR:-}" ]]; then afkdoctor_blocked "preflight probe setup failed — $PROBE_SETUP_ERR — repair: restore write access or free space under that temp directory, then re-run: bin/afk-doctor.sh check"; return 1; fi
   if [[ $PROBE_RC -eq 0 ]]; then
     afkdoctor_ok "$(afkdoctor_check_target) · preflight passes"
     return 0

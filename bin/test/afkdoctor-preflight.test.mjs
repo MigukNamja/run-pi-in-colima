@@ -11,7 +11,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { makeAfkDoctorRepo } from "./afkdoctor-helpers.mjs";
+import { makeAfkDoctorRepo, runDoctor, theLine } from "./afkdoctor-helpers.mjs";
+import { CACHE, launchctlLists, plistFor } from "./afkdoctor-state.mjs";
 
 function runLauncher(dir, launcher, args, extra = {}) {
   return spawnSync("bash", [join(dir, "bin", launcher), ...args], {
@@ -30,6 +31,20 @@ function runLauncher(dir, launcher, args, extra = {}) {
 
 function firstError(r) {
   return r.stderr.split("\n").find((l) => l.includes("ERROR:")) ?? "";
+}
+
+function failMktempStub(dir) {
+  const stub = join(dir, "stub", "mktemp");
+  writeFileSync(
+    stub,
+    [
+      "#!/usr/bin/env bash",
+      'if [[ -n "${MKTEMP_FAIL_PATTERN:-}" && "${1:-}" == *"$MKTEMP_FAIL_PATTERN"* ]]; then exit 1; fi',
+      'exec "$(dirname "$0")/../fbin/mktemp" "$@"',
+      "",
+    ].join("\n"),
+  );
+  chmodSync(stub, 0o755);
 }
 
 test("the real AFK launcher's --preflight runs its own preflight, prints the OK line, and exits 0 before any side effect", () => {
@@ -142,6 +157,28 @@ test("--preflight combines with nothing: --rebuild, positionals, and --attach ea
     assert.notEqual(r.status, 0, `${label} must refuse`);
     assert.match(r.stderr, /--name is no longer supported — the sandbox has no tailnet node/, `${label} refuses with the retirement line`);
     assert.ok(!r.stdout.includes("preflight: OK"), `${label} must not print the OK line`);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#2267: a probe setup failure fails closed — each mktemp refusal blocks with the failed setup and its repair named, the probe never runs, and no OK line or OK cache is produced", () => {
+  for (const [pattern, which] of [["afk-doctor-out", "stdout"], ["afk-doctor-err", "stderr"]]) {
+    const dir = makeAfkDoctorRepo({});
+    assert.ok(existsSync(join(dir, "fbin", "mktemp")), "the fixture must link the real mktemp for the stub to delegate to");
+    launchctlLists(dir, ["com.zeta.afk-queue"]);
+    plistFor(dir, "com.zeta.afk-queue");
+    failMktempStub(dir);
+    const plog = join(dir, "probe-count.txt");
+    const r = runDoctor(dir, ["check"], { env: { PROBE_LOG: plog, MKTEMP_FAIL_PATTERN: pattern } });
+    assert.equal(r.status, 1, `${pattern}: must refuse with exit 1, got ${r.status}\nstdout: ${r.stdout}\nstderr: ${r.stderr}`);
+    const line = theLine(r, pattern);
+    assert.ok(line.startsWith("AFK QUEUE BLOCKED — "), `${pattern}: the verdict must be BLOCKED, got: ${line}`);
+    assert.match(line, /mktemp/, `${pattern}: the verdict names the failed setup`);
+    assert.match(line, new RegExp(which), `${pattern}: the verdict names which temp file failed`);
+    assert.match(line, /bin\/afk-doctor\.sh check/, `${pattern}: the verdict names the repair`);
+    assert.ok(!line.includes("AFK queue OK"), `${pattern}: no OK verdict, got: ${line}`);
+    assert.ok(!existsSync(plog), `${pattern}: the probe must never run`);
+    assert.ok(!existsSync(CACHE(dir)), `${pattern}: no OK cache may be written`);
     rmSync(dir, { recursive: true, force: true });
   }
 });
