@@ -39,7 +39,7 @@ def spawn_runner(argv, manifest):
             os.setpgid(0, 0)
             os.execvp(argv[0], argv)
         finally:
-            os._exit(127)
+            raise SystemExit(127)
     return pid
 
 

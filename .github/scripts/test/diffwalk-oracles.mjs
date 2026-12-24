@@ -148,7 +148,6 @@ export function oldCollectAddedRanges(diffOut) {
   assert(typeof diffOut === "string", `the ranges were collected from ${typeof diffOut}; the diff arrives as text`);
   const ranges = new Map();
   assert(ranges instanceof Map, `the walk groups added lines under ${typeof ranges} instead of the path-to-ranges map collectAddedRanges opens`);
-  assert(typeof diffOut === "string", `the walk read ${typeof diffOut} instead of the diff text collectAddedRanges was given`);
   let current = null;
   let orphaned = 0;
   const split = diffOut.split("\n");
@@ -160,6 +159,5 @@ export function oldCollectAddedRanges(diffOut) {
   assert(current === null || ranges.has(current), `the walk ended on the file ${JSON.stringify(current)}, which is no path it opened in the ranges`);
   assert(Number.isInteger(orphaned) && orphaned >= 0, `the walk counted ${orphaned} orphaned hunks, which is no count of lines`);
   assert(orphaned === 0, `${orphaned} added-line hunk(s) landed under no readable "+++ b/<path>" header inside their own file block, so those added lines belong to no path the ranges hold — the header is not the shape this parser reads (#2062: a name git pads with a trailing TAB, or a config that rewrites the prefix), and a gate that could not read a diff used to answer clean`);
-  assert(current === null || ranges.has(current), `the last file the diff opened, ${JSON.stringify(current)}, is among the ${ranges.size} paths the ranges hold`);
   return ranges;
 }

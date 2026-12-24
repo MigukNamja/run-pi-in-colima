@@ -111,7 +111,7 @@ test("a render whose script fails part-way leaves no staging directory", () => {
 test("without a host models.json nothing is rendered and a notice says so", () => {
   const home = mkdtempSync(join(tmpdir(), "models-render-"));
   const notes = [];
-  renderPiAgent({ home, vitoRoot: ROOT, grants: GRANTS, notice: (m) => notes.push(m) });
+  renderPiAgent({ home, vitoRoot: ROOT, grants: GRANTS, notify: (m) => notes.push(m) });
   assert.equal(notes.length, 1);
   assert.ok(!existsSync(join(home, ".cezar")));
 });

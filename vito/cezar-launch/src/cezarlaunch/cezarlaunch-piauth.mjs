@@ -33,11 +33,11 @@ export function ghHostsYml(grants = []) {
   return yml;
 }
 
-export function writeGhConfig({ home, grants, fs = nodeFs, notice = () => {} }) {
+export function writeGhConfig({ home, grants, fs = nodeFs, notify = () => {} }) {
   assert(typeof home === "string", `writeGhConfig writes the gh credentials of ${JSON.stringify(home)}, and launch hands it the home the cockpit's config directory lives under`);
-  assert(typeof notice === "function", `writeGhConfig reports ${typeof notice} when there is no github grant to write, and its caller hands it the writer that prints the notice`);
+  assert(typeof notify === "function", `writeGhConfig reports ${typeof notify} when there is no github grant to write, and its caller hands it the writer that prints the notice`);
   const yml = ghHostsYml(grants);
-  if (yml === null) return notice("no Bearer grant bound to api.github.com: gh in the cockpit stays unauthenticated (add an api.github.com-only secret with scheme bearer and --grant it)");
+  if (yml === null) return notify("no Bearer grant bound to api.github.com: gh in the cockpit stays unauthenticated (add an api.github.com-only secret with scheme bearer and --grant it)");
   const dir = join(home, ".cezar", "cockpit", "gh");
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   fs.writeFileSync(join(dir, "hosts.yml"), yml, { mode: 0o600 });

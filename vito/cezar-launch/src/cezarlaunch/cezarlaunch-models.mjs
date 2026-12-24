@@ -110,10 +110,10 @@ function stageAll({ fs, run, vitoRoot, srcDir, stage, grants, omlx }) {
   if (fs.existsSync(join(srcDir, "agents"))) copyTree(join(srcDir, "agents"), join(stage, "agents"));
 }
 
-export function renderPiAgent({ home, vitoRoot, grants = [], web = false, omlx = null, fs = nodeFs, run = bashRun, notice = () => {} }) {
+export function renderPiAgent({ home, vitoRoot, grants = [], web = false, omlx = null, fs = nodeFs, run = bashRun, notify = () => {} }) {
   assert(Array.isArray(grants), `renderPiAgent stages the pi agent for ${JSON.stringify(grants)}, and the CLI hands it the grants it collected from --grant`);
   assert(typeof run === "function", `renderPiAgent renders models.json through ${typeof run}, and the caller hands it the runner that starts the render script`);
-  assert(typeof notice === "function", `renderPiAgent reports ${typeof notice} when there is no models.json to render, and the CLI hands it the writer that puts the note on stderr`);
+  assert(typeof notify === "function", `renderPiAgent reports ${typeof notify} when there is no models.json to render, and the CLI hands it the writer that puts the note on stderr`);
   const srcDir = join(home, ".pi", "agent");
   const cockpit = join(home, ".cezar", "cockpit");
   const dest = join(cockpit, "pi-agent");
@@ -127,7 +127,7 @@ export function renderPiAgent({ home, vitoRoot, grants = [], web = false, omlx =
   if (!fs.existsSync(join(srcDir, "models.json"))) {
     for (const f of [...RENDERED, ...STAGED_DIRS]) fs.rmSync(at(f), { force: true, recursive: true });
     applyWeb({ web, dest, fs });
-    return notice(`no ${join(srcDir, "models.json")}: the cockpit's pi keeps its built-in model list`);
+    return notify(`no ${join(srcDir, "models.json")}: the cockpit's pi keeps its built-in model list`);
   }
   fs.mkdirSync(cockpit, { recursive: true, mode: 0o700 });
   const stage = fs.mkdtempSync(join(cockpit, ".pi-agent-stage-"));
