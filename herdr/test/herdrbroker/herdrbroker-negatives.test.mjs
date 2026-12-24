@@ -167,3 +167,54 @@ test("#2210: errorFrameLine coerces a non-primitive id to ? instead of throwing 
   assert.deepEqual(JSON.parse(mod.errorFrameLine(7, "invalid")), { id: 7, error: { code: "invalid" } }, "a numeric id still passes through");
   assert.deepEqual(JSON.parse(mod.errorFrameLine(null, "invalid")), { id: "?", error: { code: "invalid" } }, "a null id keeps the pre-fix ? label");
 });
+
+test("#2278: errorFrameLine normalizes a non-finite numeric id to ? instead of throwing at the socket", async () => {
+  const mod = await import(BROKER_SRC);
+  assert.deepEqual(JSON.parse(mod.errorFrameLine(Infinity, "unauthorized")), { id: "?", error: { code: "unauthorized" } });
+  assert.deepEqual(JSON.parse(mod.errorFrameLine(-Infinity, "invalid")), { id: "?", error: { code: "invalid" } });
+  assert.deepEqual(JSON.parse(mod.errorFrameLine(7, "invalid")), { id: 7, error: { code: "invalid" } }, "a finite numeric id still passes through");
+});
+
+test("#2278: a hello whose id overflows the JSON number range gets its ? error frame and the broker survives it", async () => {
+  const dir = sockDir("herdrbroker-");
+  try {
+    const mod = await import(BROKER_SRC);
+    const { broker, cleanup } = await startHerdrbrokerFixture(mod);
+    try {
+      for (const overflowing of ["1e400", "-1e400"]) {
+        const sock = net.createConnection({ host: "127.0.0.1", port: broker.port });
+        await new Promise((r) => sock.on("connect", r));
+        const lines = [];
+        let buf = "";
+        sock.on("data", (d) => {
+          buf += d.toString();
+          let nl;
+          while ((nl = buf.indexOf("\n")) >= 0) {
+            lines.push(buf.slice(0, nl));
+            buf = buf.slice(nl + 1);
+          }
+        });
+        sock.on("error", () => {});
+        try {
+          sock.write(`{"id": ${overflowing}, "method": "broker.hello", "params": {"token": "wrong"}}\n`);
+          assert.ok(await waitFor(() => lines.length >= 1), `the overflowing id ${overflowing} gets a reply frame instead of a dead broker`);
+          assert.match(lines[0] ?? "", /"id":"\?"/, `the overflowing id ${overflowing} labels the error reply with ?`);
+          assert.match(lines[0] ?? "", /unauthorized/);
+          assert.ok(await waitFor(() => sock.destroyed || sock.readyState !== "open", { timeoutMs: 1500 }), `the overflowing id ${overflowing}'s socket closes cleanly`);
+        } finally {
+          sock.destroy();
+        }
+      }
+      const good = await talk(broker.port, [hello(broker.token)], { expect: 1 });
+      assert.match(good.lines[0] ?? "", /"ok":true/, "the broker survives the malformed hello and still authenticates a valid client");
+      assert.ok(broker.isListening(), "the broker is still listening after the malformed hellos");
+    } finally {
+      cleanup();
+      broker.stop();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  } catch (e) {
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+});
