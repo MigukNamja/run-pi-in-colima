@@ -23,13 +23,14 @@ G=$'\033[32m'; Y=$'\033[33m'; R=$'\033[31m'; O=$'\033[0m'
 info() { printf '%s\n' "${G}==>${O} $*"; }
 warn() { printf '%s\n' "${Y}WARNING:${O} $*" >&2; }
 
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
+source "$(dirname "${BASH_SOURCE[0]}")/lib/launchersession.sh" 2>/dev/null \
+  || { printf '%s\n' "${R}ERROR:${O} bin/lib/launchersession.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
 
 source bin/lib/verdicts.sh 2>/dev/null \
   || { printf '%s\n' "${R}ERROR:${O} bin/lib/verdicts.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
 
 source bin/lib/launcherlib.sh 2>/dev/null \
-  || die "bin/lib/launcherlib.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
+  || launcher_session_missing bin/lib/launcherlib.sh
 
 launcher_parse_args "help probe model" "$@"
 
@@ -52,7 +53,7 @@ grep -q '^# Task' .sandcastle/prompt.md 2>/dev/null \
   || warn ".sandcastle/prompt.md has no '# Task' section (blank template?) — the run would start with an empty task."
 
 source bin/lib/launcherprelude.sh 2>/dev/null \
-  || die "bin/lib/launcherprelude.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
+  || launcher_session_missing bin/lib/launcherprelude.sh
 launcher_notices colored
 
 MAIN=.sandcastle/main.mts DF=.sandcastle/Dockerfile.afk
@@ -61,15 +62,15 @@ MAIN=.sandcastle/main.mts DF=.sandcastle/Dockerfile.afk
 launcher_ensure_image "$MAIN" "$DF" afk
 
 source bin/lib/afksync.sh \
-  || die "bin/lib/afksync.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
+  || launcher_session_missing bin/lib/afksync.sh
 source bin/lib/afkreport.sh \
-  || die "bin/lib/afkreport.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
+  || launcher_session_missing bin/lib/afkreport.sh
 source bin/lib/afklogrotate.sh \
-  || die "bin/lib/afklogrotate.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
+  || launcher_session_missing bin/lib/afklogrotate.sh
 source bin/lib/afkrunlog.sh \
-  || die "bin/lib/afkrunlog.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
+  || launcher_session_missing bin/lib/afkrunlog.sh
 source bin/lib/afkpostrun.sh \
-  || die "bin/lib/afkpostrun.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
+  || launcher_session_missing bin/lib/afkpostrun.sh
 afksync_preflight
 afkreport_pin_base
 export AFKREPORT_BASE

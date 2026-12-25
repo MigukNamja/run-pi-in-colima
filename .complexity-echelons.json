@@ -120,6 +120,7 @@
     "autolock": 20,
     "verdicts": 0,
     "afkpostrun": 55,
-    "launcherprelude": 40
+    "launcherprelude": 40,
+    "launchersession": 0
   }
 }

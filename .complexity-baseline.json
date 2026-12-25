@@ -6,7 +6,7 @@
         "loc_per_fn": 15
       },
       "afk": {
-        "loc_per_fn": 107
+        "loc_per_fn": 108
       },
       "afk-doctor": {
         "loc_per_fn": 89
@@ -151,6 +151,9 @@
       },
       "launchers": {
         "loc_per_fn": 36
+      },
+      "launchersession": {
+        "loc_per_fn": 4
       },
       "markdownpin": {
         "loc": 1

@@ -5,6 +5,7 @@ source "$SHIPMANIFEST_DIR/shipmanifestlib/generated.sh" || return 1
 SHIPMANIFEST_ENTRIES=(
   "bin/afk.sh"
   "bin/tui.sh"
+  "bin/lib/launchersession.sh"
   "bin/lib/launcherlib.sh"
   "bin/lib/launcherprelude.sh"
   "bin/lib/advisorstage.sh"

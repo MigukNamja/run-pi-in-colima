@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$REPO_ROOT"
+source "$(dirname "${BASH_SOURCE[0]}")/lib/launchersession.sh" 2>/dev/null \
+  || { echo "ERROR: bin/lib/launchersession.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
 
 source bin/lib/verdicts.sh 2>/dev/null \
   || { echo "ERROR: bin/lib/verdicts.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
 
-source bin/lib/herdrrelease.sh 2>/dev/null \
-  || { echo "ERROR: bin/lib/herdrrelease.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
-
 source bin/lib/launcherlib.sh 2>/dev/null \
-  || { echo "ERROR: bin/lib/launcherlib.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
+  || launcher_session_missing bin/lib/launcherlib.sh
+
+source bin/lib/herdrrelease.sh 2>/dev/null \
+  || launcher_session_missing bin/lib/herdrrelease.sh
 
 launcher_parse_args "attach sep probe" "$@"
 
@@ -70,7 +70,7 @@ launcher_preflight
 mac_tailnet_state
 
 source bin/lib/launcherprelude.sh 2>/dev/null \
-  || { echo "ERROR: bin/lib/launcherprelude.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
+  || launcher_session_missing bin/lib/launcherprelude.sh
 launcher_notices plain
 
 TUI=.sandcastle/tui.mts DF=.sandcastle/Dockerfile
