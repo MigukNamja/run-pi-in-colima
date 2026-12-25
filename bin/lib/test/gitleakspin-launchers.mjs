@@ -14,7 +14,7 @@ import { writeSandcastleAssets } from "./sandboxseed.mjs";
 const AFK_SH = resolve(ROOT, "bin", "afk.sh");
 const TUI_SH = resolve(ROOT, "bin", "tui.sh");
 
-const LAUNCHER_MODULES = ["boundedrun", "envcheck", "gitleakspin", "herdrrelease", "repowisepin", "image/imagebuild", "image/pimirror", "nodedeps", "tsname", "launcherlib", "launcherprelude", "afksync", "afkreport", "afklogrotate", "afkrunlog", "afkpostrun", "advisorstage", "secretgate", "seamcontract", "platform", "verdicts"];
+const LAUNCHER_MODULES = ["boundedrun", "envcheck", "gitleakspin", "herdrrelease", "repowisepin", "image/imagebuild", "image/pimirror", "nodedeps", "tsname", "launcherlib", "launcherprelude", "launchersession", "afksync", "afkreport", "afklogrotate", "afkrunlog", "afkpostrun", "advisorstage", "secretgate", "seamcontract", "platform", "verdicts"];
 
 function installLauncherModules(dir) {
   mkdirSync(join(dir, "bin", "lib", "image"), { recursive: true });

@@ -10,6 +10,7 @@ const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
 const EXPECTED_SHIPPED = [
   "bin/afk.sh",
   "bin/tui.sh",
+  "bin/lib/launchersession.sh",
   "bin/lib/launcherlib.sh",
   "bin/lib/launcherprelude.sh",
   "bin/lib/advisorstage.sh",
