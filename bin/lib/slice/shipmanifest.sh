@@ -43,49 +43,45 @@ SHIPMANIFEST_GENERATED=(
   "bin/lib/image/pimirrorlib/stampvalues.sh"
 )
 
-AFK_MODULES_SHIPPED=(
-  "afklock.mjs" "signalpolicy.mjs" "afksync.mjs" "afkqueue.mjs" "proxylifecycle/proxylifecycle.mjs" "proxylifecycle/proxylifecycle-signalpolicy.mjs" "proxylifecycle/proxylifecycle-shared.mjs" "proxylifecycle/proxylifecycle-derive.mjs"
-  "proxylifecycle/proxylifecycle-store.mjs" "proxylifecycle/proxylifecycle-config.mjs" "proxylifecycle/proxylifecycle-validate.mjs" "proxylifecycle/proxylifecycle-docker.mjs" "proxylifecycle/proxylifecycle-postmortem.mjs"
-  "proxylifecycle/proxylifecycle-lifecycle.mjs" "proxylifecycle/proxylifecycle-migrate.mjs" "proxylifecycle/proxylifecycle-bootstrap.mjs" "proxylifecycle/proxylifecycle-smoke.mjs" "proxylifecycle/proxylifecycle-egress.mjs" "proxylifecycle/proxylifecycle-github.mjs" "proxylifecycle/proxylifecycle-npm.mjs" "proxylifecycle/proxylifecycle-ghrw.mjs"  "proxylifecycle/proxylifecycle-obsidian.mjs" "proxylifecycle/proxylifecycle-egresslog.mjs" "proxylifecycle/proxylifecycle-egressproxy.mjs" "proxylifecycle/proxylifecycle-cli.mjs"
-  "forwards.mjs" "vmguard.mjs" "vmguard-docker.mjs" "diffcov.mjs" "diffcovscope.mjs" "diffcovdiff.mjs" "diffcovjudge.mjs" "diffcovpass.mjs" "diffcovmoved.mjs" "diffcovremoved.mjs" "diffcovtrailers.mjs" "diffcovmovedscope.mjs" "diffcovrefuse.mjs" "freeids.mjs" "freeidsglobals.mjs" "freeidsparse.mjs" "freeidsscope.mjs" "humanonlymounts.mjs" "humanonlydenial.mjs" "sessionrecord.mjs"
-  "watchdogcapture.mjs" "watchdog-sample.mjs" "watchdogproc.mjs" "watchdogtree.mjs" "watchdogevidence.mjs" "watchdogreport.mjs" "afkblame.mjs" "afkparked.mjs" "afkparked-lib.mjs" "afkred.mjs" "afkparkrelabel.mjs" "afkparkdecline.mjs" "afkparkflow.mjs" "afkepilogue.mjs" "afkgit.mjs" "afkbugbody.mjs" "afkmergebug.mjs" "afkoutcome.mjs" "afkpick.mjs" "afkdeepgate.mjs"
-  "afksync/afksync-base.mjs" "afksync/afksync-bounded.mjs" "afksync/afksync-containerveto.mjs" "afksync/afksync-copytree.mjs" "afksync/afksync-gatelog.mjs" "afksync/afksync-capturefiles.mjs" "afksync/afksync-captureglobs.mjs" "afksync/afksync-capturerun.mjs" "afksync/afksync-coveragegate.mjs" "afksync/afksync-coveragerefusal.mjs" "afksync/afksync-deepgate.mjs" "afksync/afksync-deeprecord.mjs" "afksync/afksync-domains.mjs" "afksync/afksync-endofrun.mjs" "afksync/afksync-freeids.mjs" "afksync/afksync-freshness.mjs" "afksync/afksync-gates.mjs" "afksync/afksync-gatetree.mjs" "afksync/afksync-imageown.mjs" "afksync/afksync-landing.mjs" "afksync/afksync-merge.mjs" "afksync/afksync-mergedtree.mjs" "afksync/afksync-rebase.mjs" "afksync/afksync-reconcile.mjs" "afksync/afksync-refusal.mjs" "afksync/afksync-shape.mjs" "afksync/afksync-staging.mjs" "afksync/afksync-suitecfg.mjs" "afksync/afksync-suiterun.mjs" "afksync/afksync-wholetree.mjs" "afkq/afkq-actions.mjs" "afkq/afkq-banner.mjs" "afkq/afkq-baseline.mjs" "afkq/afkq-baselineparse.mjs" "afkq/afkq-baselinerange.mjs" "afkq/afkq-baselinerecord.mjs" "afkq/afkq-candidateartifact.mjs" "afkq/afkq-candidaterecord.mjs" "afkq/afkq-candidaterun.mjs" "afkq/afkq-candidateselect.mjs" "afkq/afkq-close.mjs" "afkq/afkq-closeticket.mjs" "afkq/afkq-constants.mjs" "afkq/afkq-containerprobe.mjs" "afkq/afkq-declaredred.mjs" "afkq/afkq-escalate.mjs" "afkq/afkq-earlyabsorb.mjs" "afkq/afkq-consoleline.mjs" "afkq/afkq-umbrella.mjs" "afkq/afkq-parents.mjs" "afkq/afkq-scopeguard.mjs" "afkq/afkq-exit.mjs" "afkq/afkq-exitlanding.mjs" "afkq/afkq-gh.mjs" "afkq/afkq-guards.mjs" "afkq/afkq-labels.mjs" "afkq/afkq-landingcandidate.mjs" "afkq/afkq-loop.mjs" "afkq/afkq-mainred-evidence.mjs" "afkq/afkq-mainred.mjs" "afkq/afkq-nightreport.mjs" "afkq/afkq-outcomes.mjs" "afkq/afkq-phases-baseline.mjs" "afkq/afkq-phases-candidate.mjs" "afkq/afkq-probeartifact.mjs" "afkq/afkq-probered-evidence.mjs" "afkq/afkq-probered.mjs" "afkq/afkq-proberefusal.mjs" "afkq/afkq-probeverdict.mjs" "afkq/afkq-prompt.mjs" "afkq/afkq-callinventory.mjs" "afkq/afkq-review.mjs" "afkq/afkq-reporttext.mjs" "afkq/afkq-runaction.mjs" "afkq/afkq-session.mjs" "afkq/afkq-settings.mjs" "afkq/afkq-setup.mjs" "afkq/afkq-startup.mjs" "afkq/afkq-summary.mjs" "afkq/afkq-sweep.mjs" "afkq/afkq-softlimit.mjs" "afkq/afkq-waivers.mjs"
+SHIPMANIFEST_ROUTES=(
+  "herdr-broker/herdr-broker.mjs herdr r" "herdr-broker/herdr-broker-auth.mjs herdr r" "herdr-broker/herdr-broker-connection.mjs herdr r" "herdr-broker/herdr-broker-context.mjs herdr r" "herdr-broker/herdr-broker-inspect.mjs herdr r" "herdr-broker/herdr-broker-listen.mjs herdr r" "herdr-broker/herdr-broker-pause.mjs herdr r" "herdr-broker/herdr-broker-report.mjs herdr r"
+  "herdr-broker/herdr-broker-request.mjs herdr r" "herdr-broker/herdr-broker-resume.mjs herdr r" "herdr-broker/herdr-broker-session-meta.mjs herdr r" "herdr-broker/herdr-broker-upstream.mjs herdr r" "herdr-broker/herdr-broker-watchdog.mjs herdr r" "herdr-broker/herdr-broker-wire.mjs herdr r" "herdr/herdr-ladder-channel.mjs herdr r" "herdr/herdr-ladder-tier.mjs herdr r"
+  "herdr/herdr-ladder-wire.mjs herdr r" "herdr/herdr-ladder.mjs herdr r" "herdr/herdr-signalpolicy.mjs herdr r" "herdr/herdr-working.mjs herdr r" "pipatch.mjs tui-run r" "tui.mts tui-run r" "tui-setup.mts tui-run r" "tui-attachgate.mts tui-run r"
+  "tui-herdr.mts tui-run r" "tui-launch.mts tui-run r" "afklock.mjs afk-run a" "signalpolicy.mjs afk-run a" "afksync.mjs afk-run a" "afkqueue.mjs afk-run a" "proxylifecycle/proxylifecycle.mjs credential-proxy a" "proxylifecycle/proxylifecycle-signalpolicy.mjs credential-proxy a"
+  "proxylifecycle/proxylifecycle-shared.mjs credential-proxy a" "proxylifecycle/proxylifecycle-derive.mjs credential-proxy a" "proxylifecycle/proxylifecycle-store.mjs credential-proxy a" "proxylifecycle/proxylifecycle-config.mjs credential-proxy a" "proxylifecycle/proxylifecycle-validate.mjs credential-proxy a" "proxylifecycle/proxylifecycle-docker.mjs credential-proxy a" "proxylifecycle/proxylifecycle-postmortem.mjs credential-proxy a" "proxylifecycle/proxylifecycle-lifecycle.mjs credential-proxy a"
+  "proxylifecycle/proxylifecycle-migrate.mjs credential-proxy a" "proxylifecycle/proxylifecycle-bootstrap.mjs credential-proxy a" "proxylifecycle/proxylifecycle-smoke.mjs credential-proxy a" "proxylifecycle/proxylifecycle-egress.mjs credential-proxy a" "proxylifecycle/proxylifecycle-github.mjs credential-proxy a" "proxylifecycle/proxylifecycle-npm.mjs credential-proxy a" "proxylifecycle/proxylifecycle-ghrw.mjs credential-proxy a" "proxylifecycle/proxylifecycle-obsidian.mjs credential-proxy a"
+  "proxylifecycle/proxylifecycle-egresslog.mjs credential-proxy a" "proxylifecycle/proxylifecycle-egressproxy.mjs credential-proxy a" "proxylifecycle/proxylifecycle-cli.mjs credential-proxy a" "forwards.mjs credential-proxy a" "vmguard.mjs vmguard ar" "vmguard-docker.mjs vmguard ar" "diffcov.mjs afk-run a" "diffcovscope.mjs afk-run a"
+  "diffcovdiff.mjs afk-run a" "diffcovjudge.mjs afk-run a" "diffcovpass.mjs afk-run a" "diffcovmoved.mjs afk-run a" "diffcovremoved.mjs afk-run a" "diffcovtrailers.mjs afk-run a" "diffcovmovedscope.mjs afk-run a" "diffcovrefuse.mjs afk-run a"
+  "freeids.mjs afk-run a" "freeidsglobals.mjs afk-run a" "freeidsparse.mjs afk-run a" "freeidsscope.mjs afk-run a" "humanonlymounts.mjs afk-run a" "humanonlydenial.mjs afk-run a" "sessionrecord.mjs afk-run a" "watchdogcapture.mjs afk-run a"
+  "watchdog-sample.mjs afk-run a" "watchdogproc.mjs afk-run a" "watchdogtree.mjs afk-run a" "watchdogevidence.mjs afk-run a" "watchdogreport.mjs afk-run a" "afkblame.mjs afk-run a" "afkparked.mjs afk-run a" "afkparked-lib.mjs afk-run a"
+  "afkred.mjs afk-run a" "afkparkrelabel.mjs afk-run a" "afkparkdecline.mjs afk-run a" "afkparkflow.mjs afk-run a" "afkepilogue.mjs afk-run a" "afkgit.mjs afk-run a" "afkbugbody.mjs afk-run a" "afkmergebug.mjs afk-run a"
+  "afkoutcome.mjs afk-run a" "afkpick.mjs afk-run a" "afkdeepgate.mjs afk-run a" "afksync/afksync-base.mjs afk-run a" "afksync/afksync-bounded.mjs afk-run a" "afksync/afksync-containerveto.mjs afk-run a" "afksync/afksync-copytree.mjs afk-run a" "afksync/afksync-gatelog.mjs afk-run a"
+  "afksync/afksync-capturefiles.mjs afk-run a" "afksync/afksync-captureglobs.mjs afk-run a" "afksync/afksync-capturerun.mjs afk-run a" "afksync/afksync-coveragegate.mjs afk-run a" "afksync/afksync-coveragerefusal.mjs afk-run a" "afksync/afksync-deepgate.mjs afk-run a" "afksync/afksync-deeprecord.mjs afk-run a" "afksync/afksync-domains.mjs afk-run a"
+  "afksync/afksync-endofrun.mjs afk-run a" "afksync/afksync-freeids.mjs afk-run a" "afksync/afksync-freshness.mjs afk-run a" "afksync/afksync-gates.mjs afk-run a" "afksync/afksync-gatetree.mjs afk-run a" "afksync/afksync-imageown.mjs afk-run a" "afksync/afksync-landing.mjs afk-run a" "afksync/afksync-merge.mjs afk-run a"
+  "afksync/afksync-mergedtree.mjs afk-run a" "afksync/afksync-rebase.mjs afk-run a" "afksync/afksync-reconcile.mjs afk-run a" "afksync/afksync-refusal.mjs afk-run a" "afksync/afksync-shape.mjs afk-run a" "afksync/afksync-staging.mjs afk-run a" "afksync/afksync-suitecfg.mjs afk-run a" "afksync/afksync-suiterun.mjs afk-run a"
+  "afksync/afksync-wholetree.mjs afk-run a" "afkq/afkq-actions.mjs afk-run a" "afkq/afkq-banner.mjs afk-run a" "afkq/afkq-baseline.mjs afk-run a" "afkq/afkq-baselineparse.mjs afk-run a" "afkq/afkq-baselinerange.mjs afk-run a" "afkq/afkq-baselinerecord.mjs afk-run a" "afkq/afkq-candidateartifact.mjs afk-run a"
+  "afkq/afkq-candidaterecord.mjs afk-run a" "afkq/afkq-candidaterun.mjs afk-run a" "afkq/afkq-candidateselect.mjs afk-run a" "afkq/afkq-close.mjs afk-run a" "afkq/afkq-closeticket.mjs afk-run a" "afkq/afkq-constants.mjs afk-run a" "afkq/afkq-containerprobe.mjs afk-run a" "afkq/afkq-declaredred.mjs afk-run a"
+  "afkq/afkq-escalate.mjs afk-run a" "afkq/afkq-earlyabsorb.mjs afk-run a" "afkq/afkq-consoleline.mjs afk-run a" "afkq/afkq-umbrella.mjs afk-run a" "afkq/afkq-parents.mjs afk-run a" "afkq/afkq-scopeguard.mjs afk-run a" "afkq/afkq-exit.mjs afk-run a" "afkq/afkq-exitlanding.mjs afk-run a"
+  "afkq/afkq-gh.mjs afk-run a" "afkq/afkq-guards.mjs afk-run a" "afkq/afkq-labels.mjs afk-run a" "afkq/afkq-landingcandidate.mjs afk-run a" "afkq/afkq-loop.mjs afk-run a" "afkq/afkq-mainred-evidence.mjs afk-run a" "afkq/afkq-mainred.mjs afk-run a" "afkq/afkq-nightreport.mjs afk-run a"
+  "afkq/afkq-outcomes.mjs afk-run a" "afkq/afkq-phases-baseline.mjs afk-run a" "afkq/afkq-phases-candidate.mjs afk-run a" "afkq/afkq-probeartifact.mjs afk-run a" "afkq/afkq-probered-evidence.mjs afk-run a" "afkq/afkq-probered.mjs afk-run a" "afkq/afkq-proberefusal.mjs afk-run a" "afkq/afkq-probeverdict.mjs afk-run a"
+  "afkq/afkq-prompt.mjs afk-run a" "afkq/afkq-callinventory.mjs afk-run a" "afkq/afkq-review.mjs afk-run a" "afkq/afkq-reporttext.mjs afk-run a" "afkq/afkq-runaction.mjs afk-run a" "afkq/afkq-session.mjs afk-run a" "afkq/afkq-settings.mjs afk-run a" "afkq/afkq-setup.mjs afk-run a"
+  "afkq/afkq-startup.mjs afk-run a" "afkq/afkq-summary.mjs afk-run a" "afkq/afkq-sweep.mjs afk-run a" "afkq/afkq-softlimit.mjs afk-run a" "afkq/afkq-waivers.mjs afk-run a"
+  "main.mts .sandcastle -"
 )
+
+AFK_MODULES_SHIPPED=()
+RENDERED_SERVICE_MODULES=()
+for _sm_row in ${SHIPMANIFEST_ROUTES[@]+"${SHIPMANIFEST_ROUTES[@]}"}; do
+  _sm_name="${_sm_row%% *}"
+  _sm_family="${_sm_row##* }"
+  case "$_sm_family" in *a*) AFK_MODULES_SHIPPED+=("$_sm_name") ;; esac
+  case "$_sm_family" in *r*) RENDERED_SERVICE_MODULES+=("$_sm_name") ;; esac
+done
+unset _sm_row _sm_name _sm_family
 
 HOST_ONLY_FOLDERS=(
   "comment-gate"
   "scanners"
-)
-
-RENDERED_SERVICE_MODULES=(
-  "herdr-broker/herdr-broker.mjs"
-  "herdr-broker/herdr-broker-auth.mjs"
-  "herdr-broker/herdr-broker-connection.mjs"
-  "herdr-broker/herdr-broker-context.mjs"
-  "herdr-broker/herdr-broker-inspect.mjs"
-  "herdr-broker/herdr-broker-listen.mjs"
-  "herdr-broker/herdr-broker-pause.mjs"
-  "herdr-broker/herdr-broker-report.mjs"
-  "herdr-broker/herdr-broker-request.mjs"
-  "herdr-broker/herdr-broker-resume.mjs"
-  "herdr-broker/herdr-broker-session-meta.mjs"
-  "herdr-broker/herdr-broker-upstream.mjs"
-  "herdr-broker/herdr-broker-watchdog.mjs"
-  "herdr-broker/herdr-broker-wire.mjs"
-  "herdr/herdr-ladder-channel.mjs"
-  "herdr/herdr-ladder-tier.mjs"
-  "herdr/herdr-ladder-wire.mjs"
-  "herdr/herdr-ladder.mjs"
-  "herdr/herdr-signalpolicy.mjs"
-  "herdr/herdr-working.mjs"
-  "pipatch.mjs"
-  "tui.mts"
-  "tui-setup.mts"
-  "tui-attachgate.mts"
-  "tui-herdr.mts"
-  "tui-launch.mts"
-  "vmguard.mjs"
-  "vmguard-docker.mjs"
 )
 
 shipmanifest_afk_entries() {
@@ -106,14 +102,16 @@ shipmanifest_host_only_folders() {
 }
 
 shipmanifest_service_source() {
-  case "$1" in
-    proxylifecycle/proxylifecycle*.mjs|forwards.mjs) printf 'credential-proxy\n' ;;
-    afkqueue.mjs|afkq/afkq-*.mjs|afksync.mjs|afksync/afksync-*.mjs|afklock.mjs|signalpolicy.mjs|diffcov.mjs|diffcovscope.mjs|diffcovdiff.mjs|diffcovjudge.mjs|diffcovpass.mjs|diffcovrefuse.mjs|diffcovmoved.mjs|diffcovremoved.mjs|diffcovtrailers.mjs|diffcovmovedscope.mjs|freeids.mjs|freeidsglobals.mjs|freeidsparse.mjs|freeidsscope.mjs|humanonlymounts.mjs|humanonlydenial.mjs|sessionrecord.mjs|watchdogcapture.mjs|watchdog-sample.mjs|watchdogproc.mjs|watchdogtree.mjs|watchdogevidence.mjs|watchdogreport.mjs|afkblame.mjs|afkparked.mjs|afkparked-lib.mjs|afkred.mjs|afkparkrelabel.mjs|afkparkdecline.mjs|afkparkflow.mjs|afkepilogue.mjs|afkgit.mjs|afkbugbody.mjs|afkmergebug.mjs|afkoutcome.mjs|afkpick.mjs|afkdeepgate.mjs) printf 'afk-run\n' ;;
-    herdr/herdr-*.mjs|herdr-broker/herdr-broker*.mjs) printf 'herdr\n' ;;
-    tui.mts|tui-*.mts|pipatch.mjs) printf 'tui-run\n' ;;
-    vmguard*.mjs) printf 'vmguard\n' ;;
-    *) printf '.sandcastle\n' ;;
-  esac
+  local row name route
+  for row in ${SHIPMANIFEST_ROUTES[@]+"${SHIPMANIFEST_ROUTES[@]}"}; do
+    name="${row%% *}"
+    [[ "$name" == "$1" ]] || continue
+    route="${row#* }"; route="${route%% *}"
+    printf '%s\n' "$route"
+    return 0
+  done
+  printf 'ERROR: %s has no row in SHIPMANIFEST_ROUTES — the router answers only from owner rows; add "%s <service-root> <family>" to the table in bin/lib/slice/shipmanifest.sh.\n' "$1" "$1" >&2
+  return 2
 }
 
 shipmanifest_shared_source() {

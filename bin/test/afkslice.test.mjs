@@ -69,16 +69,19 @@ test("#2173 the ship step lands the one definition and forwards it at every serv
 
 test("#218 T2: the golden main.mts's relative-import set ⊆ the ship step's source list", () => {
   const authority = readFileSync(SHIPMANIFEST, "utf8");
-  const listMatch = authority.match(/^AFK_MODULES_SHIPPED=\(([\s\S]*?)^\)/m);
-  assert.ok(listMatch, "shipmanifest.sh must define AFK_MODULES_SHIPPED (the ship step's single source list, per #363)");
-  const shipped = [...listMatch[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+  const tableMatch = authority.match(/^SHIPMANIFEST_ROUTES=\(([\s\S]*?)^\)/m);
+  assert.ok(tableMatch, "shipmanifest.sh must define SHIPMANIFEST_ROUTES (the ship manifest's single owner table — module, service root, family — per #2286)");
+  const shipped = [...tableMatch[1].matchAll(/"([^"]+)"/g)]
+    .map((x) => x[1].split(" "))
+    .filter((row) => row[2].includes("a"))
+    .map((row) => row[0]);
   const importLines = EXPECTED_MAIN.split("\n").filter((l) => /^\s*(import|export)\s/.test(l) || /from\s+["']/.test(l));
   const imports = [...importLines.join("\n").matchAll(/["'](\.\.?\/[^"']+)['"]/g)].map((m) => m[1].replace(/^\.\//, ""));
   assert.ok(imports.length > 0, "the golden main.mts must carry relative imports (the wiring's) — otherwise this test is vacuous");
   for (const imp of imports) {
     assert.ok(
       shipped.includes(imp),
-      `the wiring imports ./${imp} but the ship step's source list lacks it — add it to AFK_MODULES_SHIPPED (the #218 class: an import with no writer reaches a run)`,
+      `the wiring imports ./${imp} but the ship step's source list lacks it — add its row to SHIPMANIFEST_ROUTES (the #218 class: an import with no writer reaches a run)`,
     );
   }
 });
