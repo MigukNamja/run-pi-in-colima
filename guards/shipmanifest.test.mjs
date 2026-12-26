@@ -38,14 +38,26 @@ test("entry listers print one path per line", () => {
 
 test("service_source maps module families to their service", () => {
   fixture((root) => {
-    const src = (m) => run(root, `shipmanifest_service_source ${m}; shipmanifest_afk_source ${m}`).stdout.split("\n")[0];
+    const src = (m) => run(root, `shipmanifest_service_source ${m}`).stdout.split("\n")[0];
     assert.equal(src("forwards.mjs"), "credential-proxy");
     assert.equal(src("afkq/afkq-loop.mjs"), "afk-run");
     assert.equal(src("herdr/herdr-ladder.mjs"), "herdr");
     assert.equal(src("tui-setup.mts"), "tui-run");
     assert.equal(src("vmguard-docker.mjs"), "vmguard");
-    assert.equal(src("unknown.mjs"), ".sandcastle");
+    assert.equal(src("main.mts"), ".sandcastle");
     assert.equal(run(root, "shipmanifest_afk_source forwards.mjs").stdout, "credential-proxy\n");
+  });
+});
+
+test("#2286: a name with no owner row fails loudly instead of silently defaulting to .sandcastle", () => {
+  fixture((root) => {
+    const r = run(root, "shipmanifest_service_source brandnew.mjs");
+    assert.notEqual(r.status, 0, "an unmanifested name must not answer a silent default — the fallthrough routed every future addition to .sandcastle by accident");
+    assert.match(r.stderr, /ERROR:/);
+    assert.match(r.stderr, /brandnew\.mjs/);
+    const viaAf = run(root, "shipmanifest_afk_source brandnew.mjs");
+    assert.notEqual(viaAf.status, 0, "the afk seam answers the same loud refusal");
+    assert.match(viaAf.stderr, /ERROR:/);
   });
 });
 

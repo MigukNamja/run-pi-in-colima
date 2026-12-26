@@ -81,7 +81,7 @@ function scopingFixture(opts = {}) {
   cpTree(join(ROOT, "bin", "lib", "slice", "shipmanifestlib"), join(f.dir, "bin", "lib", "slice", "shipmanifestlib"), { recursive: true });
   if (opts.renderedModule) {
     const manifest = join(f.dir, "bin", "lib", "slice", "shipmanifest.sh");
-    writeFileSync(manifest, readFileSync(manifest, "utf8").replace('"vmguard-docker.mjs"\n)', `"vmguard-docker.mjs"\n  "${opts.renderedModule}"\n)`));
+    writeFileSync(manifest, readFileSync(manifest, "utf8").replace('"main.mts .sandcastle -"\n)', `"main.mts .sandcastle -"\n  "${opts.renderedModule} herdr r"\n)`));
   }
   if (opts.health) writeFileSync(join(f.dir, "bin", "health.json"), JSON.stringify(opts.health) + "\n");
   return f;
