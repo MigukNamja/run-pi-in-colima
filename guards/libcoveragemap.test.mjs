@@ -25,7 +25,7 @@ test("#194 the map covers exactly the module surface — no drift, no silence", 
   const libFiles = readdirSync(LIB)
     .filter((f) => f !== "test" && f !== "image" && f !== "slice" && !f.startsWith("."))
     .concat(readdirSync(resolve(LIB, "image")).filter((f) => f !== "test" && !f.startsWith(".") && f !== "stampepoch").map((f) => `image/${f}`))
-    .concat(readdirSync(resolve(LIB, "slice")).filter((f) => f !== "tpl" && !f.startsWith(".")).map((f) => `slice/${f}`))
+    .concat(readdirSync(resolve(LIB, "slice")).filter((f) => f !== "tpl" && !f.startsWith(".") && !f.endsWith(".tsv")).map((f) => `slice/${f}`))
     .sort()
     .map((f) => `bin/lib/${f}`);
   const entrypoints = readdirSync(BIN)
@@ -37,7 +37,7 @@ test("#194 the map covers exactly the module surface — no drift, no silence", 
   assert.deepEqual(
     mapped,
     expected,
-    "the map must cover exactly bin/lib/* + bin/lib/slice/tpl + the comment gate's host-only folder (#422) + every bin/*.sh entrypoint + push.config.sh",
+    "the map must cover exactly bin/lib/* + bin/lib/slice/tpl + the comment gate's host-only folder (#422) + every bin/*.sh entrypoint + push.config.sh — .tsv files under bin/lib/slice are data, not modules: the routes table is pinned as data by the shippedmanifest owner",
   );
 });
 

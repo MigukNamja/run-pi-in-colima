@@ -67,6 +67,7 @@ test("#498 the provisioned repo: the module ships byte-identical, the launch pre
     const workdir = join(dir, "work");
     mkdirSync(join(workdir, "bin", "lib", "slice"), { recursive: true });
     copyFileSync(resolve(ROOT, "bin", "lib", "slice", "shipmanifest.sh"), join(workdir, "bin", "lib", "slice", "shipmanifest.sh"));
+    copyFileSync(resolve(ROOT, "bin", "lib", "slice", "shipmanifest-routes.tsv"), join(workdir, "bin", "lib", "slice", "shipmanifest-routes.tsv"));
     cpTree(resolve(ROOT, "bin", "lib", "slice", "shipmanifestlib"), join(workdir, "bin", "lib", "slice", "shipmanifestlib"), { recursive: true });
     writeFileSync(join(workdir, "bin", "lib", "gitleakspin.sh"), "GITLEAKS_VERSION=drifted\n");
     const repair = spawnSync(BASH, ["-c", `set -euo pipefail; source bin/lib/slice/shipmanifest.sh; shipmanifest_ship ${JSON.stringify(tree)}`], { cwd: workdir, encoding: "utf8" });
