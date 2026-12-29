@@ -78,10 +78,11 @@ function scopingFixture(opts = {}) {
   const f = gitFixture(opts);
   mkdirSync(join(f.dir, "bin", "lib", "slice"), { recursive: true });
   copyFileSync(join(ROOT, "bin", "lib", "slice", "shipmanifest.sh"), join(f.dir, "bin", "lib", "slice", "shipmanifest.sh"));
+  copyFileSync(join(ROOT, "bin", "lib", "slice", "shipmanifest-routes.tsv"), join(f.dir, "bin", "lib", "slice", "shipmanifest-routes.tsv"));
   cpTree(join(ROOT, "bin", "lib", "slice", "shipmanifestlib"), join(f.dir, "bin", "lib", "slice", "shipmanifestlib"), { recursive: true });
   if (opts.renderedModule) {
-    const manifest = join(f.dir, "bin", "lib", "slice", "shipmanifest.sh");
-    writeFileSync(manifest, readFileSync(manifest, "utf8").replace('"main.mts .sandcastle -"\n)', `"main.mts .sandcastle -"\n  "${opts.renderedModule} herdr r"\n)`));
+    const routes = join(f.dir, "bin", "lib", "slice", "shipmanifest-routes.tsv");
+    writeFileSync(routes, readFileSync(routes, "utf8") + `${opts.renderedModule}\therdr\tr\tship\n`);
   }
   if (opts.health) writeFileSync(join(f.dir, "bin", "health.json"), JSON.stringify(opts.health) + "\n");
   return f;

@@ -68,20 +68,19 @@ test("#2173 the ship step lands the one definition and forwards it at every serv
 });
 
 test("#218 T2: the golden main.mts's relative-import set ⊆ the ship step's source list", () => {
-  const authority = readFileSync(SHIPMANIFEST, "utf8");
-  const tableMatch = authority.match(/^SHIPMANIFEST_ROUTES=\(([\s\S]*?)^\)/m);
-  assert.ok(tableMatch, "shipmanifest.sh must define SHIPMANIFEST_ROUTES (the ship manifest's single owner table — module, service root, family — per #2286)");
-  const shipped = [...tableMatch[1].matchAll(/"([^"]+)"/g)]
-    .map((x) => x[1].split(" "))
-    .filter((row) => row[2].includes("a"))
-    .map((row) => row[0]);
+  const rows = readFileSync(resolve(SHIPMANIFEST, "..", "shipmanifest-routes.tsv"), "utf8")
+    .split("\n")
+    .filter((line) => line.length > 0)
+    .map((line) => line.split("\t"));
+  assert.ok(rows.length > 0, "the ship manifest's owner table (bin/lib/slice/shipmanifest-routes.tsv — module, service root, family, group — per #2286/#2290) must carry rows — the ship step's source list is empty without them");
+  const shipped = rows.filter((row) => row[2].includes("a")).map((row) => row[0]);
   const importLines = EXPECTED_MAIN.split("\n").filter((l) => /^\s*(import|export)\s/.test(l) || /from\s+["']/.test(l));
   const imports = [...importLines.join("\n").matchAll(/["'](\.\.?\/[^"']+)['"]/g)].map((m) => m[1].replace(/^\.\//, ""));
   assert.ok(imports.length > 0, "the golden main.mts must carry relative imports (the wiring's) — otherwise this test is vacuous");
   for (const imp of imports) {
     assert.ok(
       shipped.includes(imp),
-      `the wiring imports ./${imp} but the ship step's source list lacks it — add its row to SHIPMANIFEST_ROUTES (the #218 class: an import with no writer reaches a run)`,
+      `the wiring imports ./${imp} but the ship step's source list lacks it — add its row to the routes table bin/lib/slice/shipmanifest-routes.tsv (the #218 class: an import with no writer reaches a run)`,
     );
   }
 });

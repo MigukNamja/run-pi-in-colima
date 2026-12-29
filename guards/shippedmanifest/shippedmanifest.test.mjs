@@ -9,11 +9,12 @@ const AFKSLICE = resolve(import.meta.dirname, "..", "..", "bin", "lib", "slice",
 const readAfksliceSources = () => [AFKSLICE, ...["wiring", "shipgate", "renderbuild", "stageextras"].map((n) => resolve(import.meta.dirname, "..", "..", "bin", "lib", "slice", "afkslicelib", `${n}.sh`))].map((p) => readFileSync(p, "utf8")).join("\n");
 const INTERACTIVE = resolve(import.meta.dirname, "..", "..", "bin", "lib", "slice", "interactiveslice.sh");
 
+const ROUTES_TSV = resolve(import.meta.dirname, "..", "..", "bin", "lib", "slice", "shipmanifest-routes.tsv");
 const readRouteRows = () => {
-  const src = readFileSync(MODULE, "utf8");
-  const block = src.match(/^SHIPMANIFEST_ROUTES=\(([\s\S]*?)^\)/m);
-  assert.ok(block, "SHIPMANIFEST_ROUTES must be a single closed array — a parser follows the same shape the manifest does");
-  return [...block[1].matchAll(/"([^"]+)"/g)].map((x) => x[1].split(" "));
+  const rows = readFileSync(ROUTES_TSV, "utf8").split("\n").filter((line) => line.length > 0).map((line) => line.split("\t"));
+  assert.ok(rows.length > 0, "the routes table must carry rows — shipmanifest.sh parses it at source time, and an empty table leaves every shipped module without an owner row");
+  assert.ok(rows.every((row) => row.length === 4), "every routes row must be module, service root, family, group — the group column drives the coverage map's split derivation, so a row of the wrong shape loses a module's attribution");
+  return rows;
 };
 
 const ROUTE_PINS = [
@@ -36,25 +37,29 @@ const ROUTE_PINS = [
   ["main.mts", ".sandcastle"],
 ];
 
-test("#363/#2286: the shipped module set and its routing have one owner — SHIPMANIFEST_ROUTES in shipmanifest.sh", () => {
+test("#363/#2286/#2290: the routes table is the single owner of the shipped-module set — shipmanifest.sh reads it and nobody re-enumerates", () => {
   const src = readFileSync(MODULE, "utf8");
-  const defs = [...src.matchAll(/^SHIPMANIFEST_ROUTES=\(/gm)];
-  assert.equal(defs.length, 1, "the owner table must be defined exactly once, in bin/lib/slice/shipmanifest.sh");
+  assert.match(src, /shipmanifest-routes\.tsv/, "shipmanifest.sh must read the routes table at source time — the owner rows live in the data file and the module's functions build their arrays from it");
+  assert.ok(!/^SHIPMANIFEST_ROUTES=\(\s*\n\s+"/m.test(src), "shipmanifest.sh must not carry literal owner rows — a second enumeration would be a second owner of the shipped-module set");
   assert.ok(!/^(SHIPMANIFEST_ROUTES|AFK_MODULES_SHIPPED|RENDERED_SERVICE_MODULES)=\(/m.test(readAfksliceSources()), "afkslice.sh (entry or afkslicelib module) must not define the owner table or the derived module lists — it consumes the authority");
   assert.ok(!/^(SHIPMANIFEST_ROUTES|AFK_MODULES_SHIPPED|RENDERED_SERVICE_MODULES)=\(/m.test(readFileSync(INTERACTIVE, "utf8")), "interactiveslice.sh must not define the owner table or the derived module lists — it consumes the authority");
   for (const f of ["slice/interactiveslicelib/renderherdr.sh", "slice/tuirender.sh", "slice/pipatchrender.sh"]) assert.ok(!/\b(?:local\s+)?-a\s+\w+=\(|^\s*\w+=\(\s*$/m.test(readFileSync(resolve(import.meta.dirname, "..", "..", "bin", "lib", f), "utf8")), `${f} must not declare a module name array — it selects from shipmanifest_rendered_entries`);
+});
+
+test("#363/#2286/#2290: every routes row is a well-formed owner row — module, service root, family, group", () => {
   const rows = readRouteRows();
   const names = rows.map((r) => r[0]);
   assert.equal(new Set(names).size, names.length, "no duplicate owner rows");
   for (const row of rows) {
-    assert.equal(row.length, 3, `owner row "${row.join(" ")}" must be module, service root, family`);
-    const [name, route, family] = row;
+    const [name, route, family, group] = row;
+    assert.equal(row.length, 4, `owner row "${row.join(" ")}" must be module, service root, family, group`);
+    assert.match(group, /^(proxy|sync|broker|ladder|moved|freeids|ship)$/, `${name}: group must be one of the six split groups or ship — the coverage map derives split membership from this column, and an unknown group derives no entries`);
     assert.match(route, /^(credential-proxy|afk-run|herdr|tui-run|vmguard|\.sandcastle)$/, `${name}: unknown service root ${route} — a new service root updates this pin and gains a ROUTE_PINS entry`);
     assert.match(family, /^(a|r|ar|-)$/, `${name}: family must be a (AFK), r (rendered), ar (both) or - (scaffold)`);
     assert.ok(!name.includes("/") || /^((afksync\/afksync|afkq\/afkq)-[a-z-]+|proxylifecycle\/proxylifecycle(-[a-z]+)?)\.mjs$/.test(name) || /^(herdr|herdr-broker)\/[^/]+$/.test(name), `owner rows name bare module filenames, or afksync/, afkq/, proxylifecycle/, herdr/ and herdr-broker/ folder entries — found ${name}`);
   }
   const scaffold = rows.filter((row) => row[1] === ".sandcastle");
-  assert.deepEqual(scaffold, [["main.mts", ".sandcastle", "-"]], ".sandcastle survives only as the explicit scaffold row — the silent fallthrough that routed every unmanifested name there is gone");
+  assert.deepEqual(scaffold, [["main.mts", ".sandcastle", "-", "ship"]], ".sandcastle survives only as the explicit scaffold row — the silent fallthrough that routed every unmanifested name there is gone");
 });
 
 test("#363: shipmanifest_afk_entries prints the AFK family in authority order", () => {
