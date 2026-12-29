@@ -48,9 +48,9 @@ export const SYSTEMONE_FORWARD_ENV = "CEZ_SYSTEMONE_FORWARD";
 
 export const SYSTEMONE_LOOPBACK = Object.freeze({ listen: "127.0.0.1", port: 8009 });
 
-export const OMLX_FORWARD_ENV = "CEZ_OMLX_FORWARD";
+export const SPLASH_FORWARD_ENV = "CEZ_SPLASH_FORWARD";
 
-export const OMLX_LOOPBACK = Object.freeze({ listen: "127.0.0.1", port: 8010 });
+export const SPLASH_LOOPBACK = Object.freeze({ listen: "127.0.0.1", port: 8010 });
 
 export const SEARXNG_FORWARD_ENV = "CEZ_SEARXNG_FORWARD";
 

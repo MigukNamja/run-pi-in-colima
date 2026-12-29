@@ -11,7 +11,7 @@ test("parseStart and routeOptions carry the SearXNG target from --searxng or VIT
   assert.equal(parseStart(["r"]).search, undefined);
   assert.equal(routeOptions({}), null);
   assert.deepEqual(routeOptions({ search: "host.docker.internal:8888" }), { search: "host.docker.internal:8888" });
-  assert.deepEqual(routeOptions({ embed: "h:8080", systemOne: "h:8009", omlx: "h:8005", search: "h:8888" }), { embed: "h:8080", systemOne: "h:8009", omlx: "h:8005", search: "h:8888" });
+  assert.deepEqual(routeOptions({ embed: "h:8080", systemOne: "h:8009", splash: "h:8005", search: "h:8888" }), { embed: "h:8080", systemOne: "h:8009", splash: "h:8005", search: "h:8888" });
 });
 
 test("createArgs sets CEZ_SEARXNG_FORWARD only when the proxy has a search route", () => {

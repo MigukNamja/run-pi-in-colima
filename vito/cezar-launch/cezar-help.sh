@@ -45,13 +45,13 @@ files:
 environment:
   VITO_GRANTS        comma-separated grant names; replaces the default grants
                      (GH_GIT ANTHROPIC_API_KEY GH_API GREENPT_API_KEY
-                     TENSORX_API_KEY SPLASH_API_KEY OMLX_API_KEY, plus BRAVE_API_KEY while web is on);
+                     TENSORX_API_KEY SPLASH_API_KEY, plus BRAVE_API_KEY while web is on);
                      with web on, a replacement list must name BRAVE_API_KEY
   VITO_EMBED         host:port of the host embeddings server (default
                      host.docker.internal:8080); empty turns the route off
   VITO_SYSTEMONE     host:port of the host decision-model server (default
                      host.docker.internal:8009); empty turns the route off
-  VITO_OMLX          host:port of the host oMLX server (default
+  VITO_SPLASH        host:port of the host splash server (default
                      host.docker.internal:8005); empty turns the route off
   VITO_SEARXNG       host:port of the host SearXNG server (default
                      host.docker.internal:8888); empty turns the route off

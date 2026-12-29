@@ -6,7 +6,7 @@ import { makeCezarFixture } from "./cezar-fixture.mjs";
 
 const embed = (f) => readFileSync(join(f.dir, "launch.embed"), "utf8").replace(/\n$/, "");
 const systemOne = (f) => readFileSync(join(f.dir, "launch.systemone"), "utf8").replace(/\n$/, "");
-const omlx = (f) => readFileSync(join(f.dir, "launch.omlx"), "utf8").replace(/\n$/, "");
+const splash = (f) => readFileSync(join(f.dir, "launch.splash"), "utf8").replace(/\n$/, "");
 const searxng = (f) => readFileSync(join(f.dir, "launch.searxng"), "utf8").replace(/\n$/, "");
 
 test("start hands the launcher VITO_EMBED=host.docker.internal:8080 when the variable is unset", () => {
@@ -36,14 +36,14 @@ test("start hands the launcher VITO_SYSTEMONE=host.docker.internal:8009 when the
   f.cleanup();
 });
 
-test("start hands the launcher the oMLX target and grant by default, and an empty target turns it off", () => {
+test("start hands the launcher the splash target and grant by default, and an empty target turns it off", () => {
   const f = makeCezarFixture();
-  assert.equal(f.run("start", { VITO_OMLX: undefined }).status, 0);
-  assert.equal(omlx(f), "host.docker.internal:8005");
-  assert.match(readFileSync(join(f.dir, "launch.args"), "utf8"), /--grant OMLX_API_KEY/);
+  assert.equal(f.run("start", { VITO_SPLASH: undefined }).status, 0);
+  assert.equal(splash(f), "host.docker.internal:8005");
+  assert.match(readFileSync(join(f.dir, "launch.args"), "utf8"), /--grant SPLASH_API_KEY/);
   f.run("stop");
-  assert.equal(f.run("start", { VITO_OMLX: "" }).status, 0);
-  assert.equal(omlx(f).split("\n").pop(), "");
+  assert.equal(f.run("start", { VITO_SPLASH: "" }).status, 0);
+  assert.equal(splash(f).split("\n").pop(), "");
   f.cleanup();
 });
 

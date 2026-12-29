@@ -120,13 +120,13 @@ test("the decision-model forward is opt-in too, and listens on loopback 8009", a
   assert.throws(() => forwardTarget({ CEZ_SYSTEMONE_FORWARD: "vitoproxy" }, "CEZ_SYSTEMONE_FORWARD"), /CEZ_SYSTEMONE_FORWARD must be host:port/);
 });
 
-test("the oMLX forward is opt-in too, and listens on loopback 8010", async () => {
-  const { startOmlxForward, forwardTarget } = await import("../../src/cezarimage/cezarimage-forward.mjs");
-  assert.equal(startOmlxForward({ env: {}, forward: () => assert.fail("must not start") }), null);
+test("the splash forward is opt-in too, and listens on loopback 8010", async () => {
+  const { startSplashForward, forwardTarget } = await import("../../src/cezarimage/cezarimage-forward.mjs");
+  assert.equal(startSplashForward({ env: {}, forward: () => assert.fail("must not start") }), null);
   let seen;
-  startOmlxForward({ env: { CEZ_OMLX_FORWARD: "vitoproxy:8447" }, forward: (o) => { seen = o; return Promise.resolve(); } });
+  startSplashForward({ env: { CEZ_SPLASH_FORWARD: "vitoproxy:8447" }, forward: (o) => { seen = o; return Promise.resolve(); } });
   assert.deepEqual(seen, { listen: "127.0.0.1", port: 8010, target: { host: "vitoproxy", port: 8447 } });
-  assert.throws(() => forwardTarget({ CEZ_OMLX_FORWARD: "vitoproxy" }, "CEZ_OMLX_FORWARD"), /CEZ_OMLX_FORWARD must be host:port/);
+  assert.throws(() => forwardTarget({ CEZ_SPLASH_FORWARD: "vitoproxy" }, "CEZ_SPLASH_FORWARD"), /CEZ_SPLASH_FORWARD must be host:port/);
 });
 
 test("the SearXNG forward is opt-in too, and listens on loopback 8011", async () => {

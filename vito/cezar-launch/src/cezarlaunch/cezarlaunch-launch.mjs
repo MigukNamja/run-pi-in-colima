@@ -113,7 +113,7 @@ export async function launchContainer({ sha, argv, runId, docker, withProxyCa, p
   runExport({ docker, tag, home, readdir, readFile });
   const resolved = typeof proxyOptions === "function" ? await proxyOptions() : proxyOptions;
   writePiAuth({ home, grants: resolved.grants });
-  renderModels({ home, vitoRoot, grants: resolved.grants, web, omlx: resolved.omlx, search: resolved.search, notify: (m) => process.stderr.write(`vito: ${m}\n`) });
+  renderModels({ home, vitoRoot, grants: resolved.grants, web, splash: resolved.splash, search: resolved.search, notify: (m) => process.stderr.write(`vito: ${m}\n`) });
   writeGhConfig({ home, grants: resolved.grants, notify: (m) => process.stderr.write(`vito: ${m}\n`) });
   const pubNetwork = `vito-pub-${runId}`;
   const name = `vito-cezar-${runId}`;
@@ -125,7 +125,7 @@ export async function launchContainer({ sha, argv, runId, docker, withProxyCa, p
     prunePublish({ docker, pubNetwork, port, now });
     docker(["network", "create", "--label", `${PUBLISH_LABEL}=${runId}`, pubNetwork]);
     try {
-      const id = docker(createArgs({ name, tag, network, proxyEnv: env, caMount: sandboxMount, dataMounts: mounts, cloneDir, cloneTarget, gitConfig, embedForward: handle.embedRoute?.forward, systemOneForward: handle.systemOneRoute?.forward, omlxForward: handle.omlxRoute?.forward, searchForward: handle.searchRoute?.forward, web, tailnet, argv })).trim();
+      const id = docker(createArgs({ name, tag, network, proxyEnv: env, caMount: sandboxMount, dataMounts: mounts, cloneDir, cloneTarget, gitConfig, embedForward: handle.embedRoute?.forward, systemOneForward: handle.systemOneRoute?.forward, splashForward: handle.splashRoute?.forward, searchForward: handle.searchRoute?.forward, web, tailnet, argv })).trim();
       try {
         docker(["start", id]);
         startPublish({ docker, tag, name: publishName, runId, pubNetwork, runNetwork: network, target: name, port });
