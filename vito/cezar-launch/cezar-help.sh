@@ -53,18 +53,17 @@ environment:
                      host.docker.internal:8009); empty turns the route off
   VITO_OMLX          host:port of the host oMLX server (default
                      host.docker.internal:8005); empty turns the route off
+  VITO_SEARXNG       host:port of the host SearXNG server (default
+                     host.docker.internal:8888); empty turns the route off
+                     and web search stays strict-Brave
   CEZAR_WEB          0 starts without --web (Brave web search is on by default)
   CEZAR_TAILNET      1 (the default; 0 or empty turns it off) starts the cockpit in tailnet hosted mode: renders
-                     CEZ_HOSTED=1, CEZ_REMOTE=1 and CEZ_TERMINAL=1 into the
-                     container, and
-                     checks Tailscale Serve before starting, refusing with the
-                     cause when the binary is absent, Tailscale is signed out,
-                     or no rule maps 8443 to 4321 (the repair is
-                     tailscale serve --bg --https=8443 4321); on success
-                     prints the URL to open from a tailnet device:
-                     https://<this Mac>.ts.net:8443. Per start, never
-                     remembered; without it the cockpit stays
-                     loopback-only (http://127.0.0.1:4321)
+                     CEZ_HOSTED=1, CEZ_REMOTE=1 and CEZ_TERMINAL=1 into the container, and
+                     checks Tailscale Serve before starting, refusing with the cause when the binary is
+                     absent, Tailscale is signed out, or no rule maps 8443 to 4321 (the repair is
+                     tailscale serve --bg --https=8443 4321); on success prints the URL to open from a
+                     tailnet device: https://<this Mac>.ts.net:8443. Per start, never remembered; without
+                     it the cockpit stays loopback-only (http://127.0.0.1:4321)
   CEZAR_STOP_WAIT    seconds stop waits for the launcher to exit (default 60)
   CEZAR_START_TIMEOUT  seconds start waits for container and port (default 900)
   CEZAR_PORT         port start waits on and status probes (default 4321)

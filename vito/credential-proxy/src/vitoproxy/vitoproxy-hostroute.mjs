@@ -15,6 +15,18 @@ export function parseHostTarget(spec) {
   return n >= 1 && n <= 65535 ? { host, port: n } : null;
 }
 
+export function denyRequest(req, res, host, log) {
+  assert(typeof req.resume === "function", `denyRequest drains ${typeof req}, and a request this route refuses still has its body consumed before the socket closes`);
+  assert(typeof log === "function", `denyRequest logs through ${typeof log}, and every refusal it files is an egress entry the audit records`);
+  return (reason) => {
+    assert(typeof reason === "string", `deny refuses ${typeof reason}, and every path that denies names why the route said no`);
+    req.resume();
+    const bytes = refuse(res, reason, host);
+    assert(Number.isInteger(bytes), `deny logged ${bytes} bytes of refusal, and a refusal the response could not measure would misfile the egress entry`);
+    return log(403, bytes);
+  };
+}
+
 export function createHostRoute({ name, path, onlyReason, maxBytes, target, logDir, logFile, idleMs = RELAY_IDLE_MS, upstream = (host, port) => ({ host, port, secure: false }), injection = null, secret = null }) {
   const { host, port } = target;
   assert(typeof host === "string", `createHostRoute relays to ${typeof host}, and the route's target comes from a parsed host:port`);
@@ -26,13 +38,7 @@ export function createHostRoute({ name, path, onlyReason, maxBytes, target, logD
       assert(Number.isInteger(bytes), `log files ${bytes} bytes, and a count that is not whole would misstate what crossed the route`);
       return record(logRecord({ host, port, method: req.method, status, bytes, secret }));
     };
-    const deny = (reason) => {
-      assert(typeof reason === "string", `deny refuses ${typeof reason}, and every path that denies names why the route said no`);
-      req.resume();
-      const bytes = refuse(res, reason, host);
-      assert(Number.isInteger(bytes), `deny logged ${bytes} bytes of refusal, and a refusal the response could not measure would misfile the egress entry`);
-      return log(403, bytes);
-    };
+    const deny = denyRequest(req, res, host, log);
     if (req.method !== "POST" || req.url !== path) return deny(onlyReason);
     const length = Number(req.headers["content-length"]);
     if (!Number.isInteger(length) || length < 0 || length > maxBytes) return deny(`${name}-route-body-bound`);

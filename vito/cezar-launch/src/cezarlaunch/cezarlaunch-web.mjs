@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
+import { SEARXNG_LOOPBACK } from "../../../cezar-image/src/cezarimage/cezarimage-shared.mjs";
 import { PLACEHOLDER } from "./cezarlaunch-piauth.mjs";
 import { BRAVE_GRANT, BRAVE_HOST, CezarLaunchError, WEB_ACCESS_ENTRY } from "./cezarlaunch-shared.mjs";
 
@@ -17,15 +18,28 @@ export function requireBraveGrant({ grants = [] }) {
   return grant;
 }
 
-export function webSearchConfig() {
-  const config = {
-    provider: "brave",
-    braveApiKey: PLACEHOLDER,
-    toolActivation: "eager",
-    webSearch: { allowedProviders: ["brave"] },
-    tools: { fetchContent: { enabled: false } },
-    ssrf: { trustEnvProxy: true },
-  };
+export function webSearchConfig({ search = null } = {}) {
+  assert(search === null || typeof search === "string", `webSearchConfig renders the search route ${JSON.stringify(search)}, and launch hands it the target the proxy route was armed with or nothing when the route is off`);
+  const config = search
+    ? {
+      braveApiKey: PLACEHOLDER,
+      searxngBaseUrl: `http://127.0.0.1:${SEARXNG_LOOPBACK.port}`,
+      toolActivation: "eager",
+      webSearch: {
+        allowedProviders: ["brave", "searxng"],
+        searchRouting: { providers: ["brave", "searxng"], fallbackOn: ["quota", "transient", "network", "invalid-response", "unsupported", "empty"] },
+      },
+      tools: { fetchContent: { enabled: false } },
+      ssrf: { trustEnvProxy: true },
+    }
+    : {
+      provider: "brave",
+      braveApiKey: PLACEHOLDER,
+      toolActivation: "eager",
+      webSearch: { allowedProviders: ["brave"] },
+      tools: { fetchContent: { enabled: false } },
+      ssrf: { trustEnvProxy: true },
+    };
   const serialised = JSON.stringify(config, null, 2);
   assert(serialised.includes(PLACEHOLDER), `webSearchConfig serialised ${JSON.stringify(serialised)}, and a config that lost the placeholder would leave the extension with no api key to start`);
   assert(serialised.startsWith("{") && serialised.endsWith("}"), `webSearchConfig serialised ${JSON.stringify(serialised)}, and the file it is written to has to be one JSON object`);
@@ -45,20 +59,20 @@ export function clearWeb({ dest, fs = nodeFs }) {
   for (const f of WEB_FILES) fs.rmSync(join(dest, f), { force: true });
 }
 
-export function writeWeb({ dest, fs = nodeFs }) {
+export function writeWeb({ dest, fs = nodeFs, search = null }) {
   assert(typeof dest === "string", `writeWeb writes the web-search files under ${JSON.stringify(dest)}, and launch hands it the container home it just mounted`);
   assert(Array.isArray(WEB_FILES), `writeWeb writes ${JSON.stringify(WEB_FILES)}, and clearWeb removes exactly the same list, so a non-array here would leave a stale file behind`);
   fs.mkdirSync(join(dest, "extensions"), { recursive: true, mode: 0o700 });
-  const files = [[WEB_CONFIG, `${JSON.stringify(webSearchConfig(), null, 2)}\n`], [WEB_EXTENSION, webExtensionSource()]];
+  const files = [[WEB_CONFIG, `${JSON.stringify(webSearchConfig({ search }), null, 2)}\n`], [WEB_EXTENSION, webExtensionSource()]];
   for (const [f, text] of files) {
     fs.rmSync(join(dest, f), { force: true });
     fs.writeFileSync(join(dest, f), text, { mode: 0o444 });
   }
 }
 
-export function applyWeb({ web, dest, fs = nodeFs }) {
+export function applyWeb({ web, search = null, dest, fs = nodeFs }) {
   assert(typeof dest === "string", `applyWeb points the web-search files at ${JSON.stringify(dest)}, and its caller hands it the container home the pi config lives under`);
   assert(typeof fs === "object", `applyWeb writes the web-search files with ${typeof fs}, and both branches below hand that same filesystem to writeWeb or clearWeb`);
-  if (web) writeWeb({ dest, fs });
+  if (web) writeWeb({ dest, fs, search });
   else clearWeb({ dest, fs });
 }

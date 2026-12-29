@@ -10,6 +10,7 @@ echo "$@" >> "$STUB/launch.args"
 echo "\${VITO_EMBED-unset}" >> "$STUB/launch.embed"
 echo "\${VITO_SYSTEMONE-unset}" >> "$STUB/launch.systemone"
 echo "\${VITO_OMLX-unset}" >> "$STUB/launch.omlx"
+echo "\${VITO_SEARXNG-unset}" >> "$STUB/launch.searxng"
 echo vito-cezar-r7 > "$STUB/leftover"
 if [ -z "$NO_COCKPIT" ]; then
   echo vito-cezar-r7 > "$STUB/running"
@@ -98,6 +99,7 @@ export function makeCezarFixture() {
     VITO_EMBED: "",
     VITO_SYSTEMONE: "",
     VITO_OMLX: "",
+    VITO_SEARXNG: "",
     VITO_CEZAR_TREE: tree,
     CEZAR_STOP_WAIT: "5",
     CEZAR_NET_RETRY_WAIT: "0.05",

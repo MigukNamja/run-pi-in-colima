@@ -36,6 +36,29 @@ test("--web renders a search-only brave config and the extension shim, read-only
   assert.equal(statSync(join(out, "web-search.json")).mode & 0o222, 0);
 });
 
+test("with a search route the config drops the strict provider and routes brave-then-searxng", () => {
+  const { h, out } = home();
+  renderPiAgent({ home: h, vitoRoot: ROOT, grants: [ANTHROPIC_GRANT, BRAVE], web: true, search: "host.docker.internal:8888" });
+  const cfg = JSON.parse(readFileSync(join(out, "web-search.json"), "utf8"));
+  assert.deepEqual(cfg, webSearchConfig({ search: "host.docker.internal:8888" }));
+  assert.equal(cfg.provider, undefined);
+  assert.deepEqual(cfg.webSearch.allowedProviders, ["brave", "searxng"]);
+  assert.deepEqual(cfg.webSearch.searchRouting.providers, ["brave", "searxng"]);
+  assert.ok(cfg.webSearch.searchRouting.fallbackOn.includes("quota"));
+  assert.equal(cfg.searxngBaseUrl, "http://127.0.0.1:8011");
+  assert.equal(cfg.braveApiKey, "placeholder");
+});
+
+test("webSearchConfig keeps the strict brave shape without a route and the chain with one", () => {
+  const bare = webSearchConfig();
+  assert.equal(bare.provider, "brave");
+  assert.deepEqual(bare.webSearch.allowedProviders, ["brave"]);
+  assert.equal(bare.searxngBaseUrl, undefined);
+  const routed = webSearchConfig({ search: "host.docker.internal:8888" });
+  assert.equal(routed.provider, undefined);
+  assert.deepEqual(routed.webSearch.allowedProviders, ["brave", "searxng"]);
+});
+
 test("the rendered config holds the placeholder and no real key", () => {
   const { h, out } = home();
   render(h, true, [ANTHROPIC_GRANT, { ...BRAVE, value: "real-brave-secret" }]);
