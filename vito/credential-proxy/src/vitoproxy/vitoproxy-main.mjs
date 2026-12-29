@@ -7,6 +7,7 @@ import { createNpmRoute, NPM_PORT } from "./vitoproxy-npm.mjs";
 import { createEmbedRoute, EMBED_PORT, parseEmbedTarget } from "./vitoproxy-embed.mjs";
 import { createSystemOneRoute, SYSTEMONE_PORT, parseSystemOneTarget } from "./vitoproxy-systemone.mjs";
 import { createOmlxRoute, OMLX_PORT, parseOmlxTarget } from "./vitoproxy-omlx.mjs";
+import { createSearchRoute, SEARCH_PORT, parseSearchTarget } from "./vitoproxy-searchroute.mjs";
 import { normalizeGrantHost } from "./vitoproxy-policy.mjs";
 import { PROXY_PORT, VitoProxyError } from "./vitoproxy-shared.mjs";
 
@@ -23,7 +24,15 @@ function buildOmlxRoute({ omlx, grants, logDir, upstream, track }) {
   return track(createOmlxRoute({ target, grant, logDir, logFile: LOG_FILE, upstream }));
 }
 
-function buildRoutes({ npm, caDir, logDir, npmUpstream, embed, embedUpstream, systemOne, systemOneUpstream, omlx, grants, omlxUpstream, track }) {
+function buildSearchRoute({ search, logDir, upstream, track }) {
+  assert(typeof logDir === "string", `buildSearchRoute logs through ${typeof logDir}, and the route needs the access-log directory startServer was given`);
+  assert(typeof track === "function", `buildSearchRoute tracks through ${typeof track}, and an untracked route would outlive the proxy server`);
+  const target = parseSearchTarget(search);
+  if (search && !target) throw new VitoProxyError(`search route target '${search}' is not host:port`);
+  return target ? track(createSearchRoute({ target, logDir, logFile: LOG_FILE, upstream })) : null;
+}
+
+function buildRoutes({ npm, caDir, logDir, npmUpstream, embed, embedUpstream, systemOne, systemOneUpstream, omlx, grants, omlxUpstream, search, searchUpstream, track }) {
   assert(typeof caDir === "string", `buildRoutes reads the run CA from ${typeof caDir}, and the npm route needs the certificate and key startServer was given`);
   assert(typeof logDir === "string", `buildRoutes logs through ${typeof logDir}, and every route needs the access-log directory startServer was given`);
   assert(typeof track === "function", `buildRoutes tracks through ${typeof track}, and an untracked route would outlive the proxy server`);
@@ -36,10 +45,11 @@ function buildRoutes({ npm, caDir, logDir, npmUpstream, embed, embedUpstream, sy
   if (systemOne && !judgeTarget) throw new VitoProxyError(`systemone route target '${systemOne}' is not host:port`);
   if (judgeTarget) routes.systemOneRoute = track(createSystemOneRoute({ target: judgeTarget, logDir, logFile: LOG_FILE, upstream: systemOneUpstream }));
   routes.omlxRoute = buildOmlxRoute({ omlx, grants, logDir, upstream: omlxUpstream, track });
+  routes.searchRoute = buildSearchRoute({ search, logDir, upstream: searchUpstream, track });
   return routes;
 }
 
-export async function startServer({ handoffPath = HANDOFF_FILE, caDir = CA_DIR, logDir = LOG_DIR, port = PROXY_PORT, host = "0.0.0.0", upstream, unbound, npm = false, npmPort = NPM_PORT, npmUpstream, embed = null, embedPort = EMBED_PORT, embedUpstream, systemOne = null, systemOnePort = SYSTEMONE_PORT, systemOneUpstream, omlx = null, omlxPort = OMLX_PORT, omlxUpstream } = {}) {
+export async function startServer({ handoffPath = HANDOFF_FILE, caDir = CA_DIR, logDir = LOG_DIR, port = PROXY_PORT, host = "0.0.0.0", upstream, unbound, npm = false, npmPort = NPM_PORT, npmUpstream, embed = null, embedPort = EMBED_PORT, embedUpstream, systemOne = null, systemOnePort = SYSTEMONE_PORT, systemOneUpstream, omlx = null, omlxPort = OMLX_PORT, omlxUpstream, search = null, searchPort = SEARCH_PORT, searchUpstream } = {}) {
   assert(typeof logDir === "string", `startServer logs to ${typeof logDir}, and the access log directory the server writes must be a path`);
   assert(Number.isInteger(port), `startServer listens on port ${port}, and the port comes from the environment or the default`);
   if (!existsSync(handoffPath)) throw new VitoProxyError(`handoff file ${handoffPath} is absent`);
@@ -56,11 +66,12 @@ export async function startServer({ handoffPath = HANDOFF_FILE, caDir = CA_DIR, 
     server.on("close", () => route.close());
     return route;
   };
-  Object.assign(server, buildRoutes({ npm, caDir, logDir, npmUpstream, embed, embedUpstream, systemOne, systemOneUpstream, omlx, grants, omlxUpstream, track }));
+  Object.assign(server, buildRoutes({ npm, caDir, logDir, npmUpstream, embed, embedUpstream, systemOne, systemOneUpstream, omlx, grants, omlxUpstream, search, searchUpstream, track }));
   if (server.npmRoute) await listen(server.npmRoute, npmPort);
   if (server.embedRoute) await listen(server.embedRoute, embedPort);
   if (server.systemOneRoute) await listen(server.systemOneRoute, systemOnePort);
   if (server.omlxRoute) await listen(server.omlxRoute, omlxPort);
+  if (server.searchRoute) await listen(server.searchRoute, searchPort);
   await listen(server, port);
   return server;
 }
@@ -78,7 +89,7 @@ export async function main(env = process.env) {
   assert(typeof env === "object", `main reads ${typeof env}, and callers hand it the process env or a test env`);
   try {
     await waitForHandoff(HANDOFF_FILE);
-    await startServer({ port: Number(env.PROXY_PORT ?? PROXY_PORT), npm: env.VITO_NPM_ROUTE === "1", embed: env.VITO_EMBED_ROUTE || null, systemOne: env.VITO_SYSTEMONE_ROUTE || null, omlx: env.VITO_OMLX_ROUTE || null });
+    await startServer({ port: Number(env.PROXY_PORT ?? PROXY_PORT), npm: env.VITO_NPM_ROUTE === "1", embed: env.VITO_EMBED_ROUTE || null, systemOne: env.VITO_SYSTEMONE_ROUTE || null, omlx: env.VITO_OMLX_ROUTE || null, search: env.VITO_SEARXNG_ROUTE || null });
   } catch (e) {
     assert(e instanceof Error, `main refuses on ${typeof e}, and everything that stops the serve is an error carrying a message to show`);
     process.stderr.write(`vitoproxy: refusing to serve: ${e.message}\n`);

@@ -110,7 +110,7 @@ function stageAll({ fs, run, vitoRoot, srcDir, stage, grants, omlx }) {
   if (fs.existsSync(join(srcDir, "agents"))) copyTree(join(srcDir, "agents"), join(stage, "agents"));
 }
 
-export function renderPiAgent({ home, vitoRoot, grants = [], web = false, omlx = null, fs = nodeFs, run = bashRun, notify = () => {} }) {
+export function renderPiAgent({ home, vitoRoot, grants = [], web = false, omlx = null, search = null, fs = nodeFs, run = bashRun, notify = () => {} }) {
   assert(Array.isArray(grants), `renderPiAgent stages the pi agent for ${JSON.stringify(grants)}, and the CLI hands it the grants it collected from --grant`);
   assert(typeof run === "function", `renderPiAgent renders models.json through ${typeof run}, and the caller hands it the runner that starts the render script`);
   assert(typeof notify === "function", `renderPiAgent reports ${typeof notify} when there is no models.json to render, and the CLI hands it the writer that puts the note on stderr`);
@@ -126,7 +126,7 @@ export function renderPiAgent({ home, vitoRoot, grants = [], web = false, omlx =
   if (web) requireBraveGrant({ grants });
   if (!fs.existsSync(join(srcDir, "models.json"))) {
     for (const f of [...RENDERED, ...STAGED_DIRS]) fs.rmSync(at(f), { force: true, recursive: true });
-    applyWeb({ web, dest, fs });
+    applyWeb({ web, search, dest, fs });
     return notify(`no ${join(srcDir, "models.json")}: the cockpit's pi keeps its built-in model list`);
   }
   fs.mkdirSync(cockpit, { recursive: true, mode: 0o700 });
@@ -138,7 +138,7 @@ export function renderPiAgent({ home, vitoRoot, grants = [], web = false, omlx =
     for (const f of STAGED_DIRS) fs.rmSync(at(f), { force: true, recursive: true });
     for (const f of [...RENDERED, ...STAGED_DIRS]) if (fs.existsSync(join(stage, f))) fs.renameSync(join(stage, f), at(f));
     for (const f of RENDERED) if (fs.existsSync(at(f))) fs.chmodSync(at(f), 0o444);
-    applyWeb({ web, dest, fs });
+    applyWeb({ web, search, dest, fs });
   } finally {
     fs.rmSync(stage, { recursive: true, force: true });
   }

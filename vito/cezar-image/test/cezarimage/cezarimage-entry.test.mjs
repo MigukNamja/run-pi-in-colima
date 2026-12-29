@@ -88,3 +88,14 @@ test("the oMLX forward starts only when the launcher handed it a target", async 
   assert.equal(seen.at(-1), "vitoproxy:8447");
   await withTarget.omlxForwarding;
 });
+
+test("the SearXNG forward starts only when the launcher handed it a target", async () => {
+  const seen = [];
+  const searxngForward = (o) => { seen.push(o.env["CEZ_SEARXNG_FORWARD"] ?? null); return Promise.resolve(); };
+  const { searxngForwarding } = startImageCockpit({ argv: [], env: base, launch: () => ({ id: "c" }), forward: idle, searxngForward });
+  assert.deepEqual(seen, [null]);
+  assert.ok(searxngForwarding);
+  const withTarget = startImageCockpit({ argv: [], env: { ...base, CEZ_SEARXNG_FORWARD: "vitoproxy:8448" }, launch: () => ({ id: "c" }), forward: idle, searxngForward });
+  assert.equal(seen.at(-1), "vitoproxy:8448");
+  await withTarget.searxngForwarding;
+});
