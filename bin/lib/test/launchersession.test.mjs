@@ -35,9 +35,9 @@ test("#2284 both launchers source the skeleton in one pinned order", () => {
 test("#2284 the session module owns the repo root: sourcing it from anywhere lands on the repo root", () => {
   const dir = launcherSandbox();
   try {
-    const r = spawnSync("bash", ["-c", `cd / && source ${JSON.stringify(join(dir, "bin", "lib", "launchersession.sh"))} && pwd`], { encoding: "utf8" });
+    const r = spawnSync("bash", ["-c", `cd / && source ${JSON.stringify(join(dir, "bin", "lib", "launchersession.sh"))} && pwd -P`], { encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
-    assert.equal(r.stdout.trim(), realpathSync(dir));
+    assert.equal(r.stdout.trim(), realpathSync(dir), "pwd -P, not pwd: the reference is physical and macOS keeps TMPDIR under the /var -> /private/var symlink, so the logical path a cd leaves can never equal realpathSync there; -P changes nothing on a host whose tmpdir is not symlinked");
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

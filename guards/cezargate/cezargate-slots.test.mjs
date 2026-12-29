@@ -29,11 +29,12 @@ const holding = (h) => awaitCond("the first run to hold the slot", () => /acquir
 
 test("with one slot a second suite step waits for the first and logs its queued time", async () => {
   const dir = mkdtempSync(join(tmpdir(), "slots-"));
-  const first = runAsync(dir, "slot_acquire; sleep 1.5", { CEZAR_SLOTS: "1", CEZAR_SLOT_CPUS_TOTAL: "8" });
+  const first = runAsync(dir, "slot_acquire; sleep 5", { CEZAR_SLOTS: "1", CEZAR_SLOT_CPUS_TOTAL: "8" });
   await holding(first);
   const second = runAsync(dir, "slot_acquire", { CEZAR_SLOTS: "1", CEZAR_SLOT_CPUS_TOTAL: "8" });
   const [a, b] = await Promise.all([first.done, second.done]);
-  assert.match(a, /slot: acquired slot 0 of 1 after 0s queued/);
+  assert.match(a, /slot: acquired slot 0 of 1/);
+  assert.doesNotMatch(a, /queued, all/, "the first run takes a free slot and must never print the queue line; its queued seconds are deliberately not pinned because date +%s resolves at one-second granularity, so an immediate acquire reports 0s or 1s depending on where it lands relative to the second tick — pinning 0s here is the flake");
   assert.match(b, /slot: queued, all 1 suite slots busy/);
   assert.match(b, /slot: acquired slot 0 of 1 after [1-9]\d*s queued/);
 });
