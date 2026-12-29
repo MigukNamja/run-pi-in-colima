@@ -9,7 +9,7 @@ const LAUNCHER = `#!/usr/bin/env bash
 echo "$@" >> "$STUB/launch.args"
 echo "\${VITO_EMBED-unset}" >> "$STUB/launch.embed"
 echo "\${VITO_SYSTEMONE-unset}" >> "$STUB/launch.systemone"
-echo "\${VITO_OMLX-unset}" >> "$STUB/launch.omlx"
+echo "\${VITO_SPLASH-unset}" >> "$STUB/launch.splash"
 echo "\${VITO_SEARXNG-unset}" >> "$STUB/launch.searxng"
 echo vito-cezar-r7 > "$STUB/leftover"
 if [ -z "$NO_COCKPIT" ]; then
@@ -98,7 +98,7 @@ export function makeCezarFixture() {
     CEZAR_TAILNET: "0",
     VITO_EMBED: "",
     VITO_SYSTEMONE: "",
-    VITO_OMLX: "",
+    VITO_SPLASH: "",
     VITO_SEARXNG: "",
     VITO_CEZAR_TREE: tree,
     CEZAR_STOP_WAIT: "5",

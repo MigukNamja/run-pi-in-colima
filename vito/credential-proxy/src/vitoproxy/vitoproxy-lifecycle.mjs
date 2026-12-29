@@ -6,7 +6,7 @@ import { vitoproxyNpmClientEnv } from "./vitoproxy-npm.mjs";
 import { removeContainers, removeNetwork, stderrLog } from "./vitoproxy-teardown.mjs";
 import { EMBED_PATH, EMBED_PORT, parseEmbedTarget } from "./vitoproxy-embed.mjs";
 import { SYSTEMONE_PATH, SYSTEMONE_PORT, parseSystemOneTarget } from "./vitoproxy-systemone.mjs";
-import { OMLX_PATH, OMLX_PORT, parseOmlxTarget } from "./vitoproxy-omlx.mjs";
+import { SPLASH_PATH, SPLASH_PORT, parseSplashTarget } from "./vitoproxy-splash.mjs";
 import { SEARCH_PATH, SEARCH_PORT, parseSearchTarget } from "./vitoproxy-searchroute.mjs";
 import { renderHandoff } from "./vitoproxy-handoff.mjs";
 
@@ -30,7 +30,7 @@ function labels(now) {
   return args;
 }
 
-function runArgs({ runId, image, command, caDir, logDir, now, npm, addHosts, embed, systemOne, omlx, search }) {
+function runArgs({ runId, image, command, caDir, logDir, now, npm, addHosts, embed, systemOne, splash, search }) {
   const { container } = names(runId);
   const args = [
     "run", "-d", "--name", container, ...labels(now),
@@ -41,7 +41,7 @@ function runArgs({ runId, image, command, caDir, logDir, now, npm, addHosts, emb
     ...(npm ? ["-e", "VITO_NPM_ROUTE=1"] : []),
     ...(embed ? ["-e", `VITO_EMBED_ROUTE=${embed}`] : []),
     ...(systemOne ? ["-e", `VITO_SYSTEMONE_ROUTE=${systemOne}`] : []),
-    ...(omlx ? ["-e", `VITO_OMLX_ROUTE=${omlx}`] : []),
+    ...(splash ? ["-e", `VITO_SPLASH_ROUTE=${splash}`] : []),
     ...(search ? ["-e", `VITO_SEARXNG_ROUTE=${search}`] : []),
     "-v", `${caDir}:${CA_DIR}:ro`,
     "-v", `${logDir}:${LOG_DIR}`,
@@ -98,19 +98,19 @@ function assertLogDirShared({ docker, container, runId, logDir }) {
   }
 }
 
-export function startProxy({ docker, runId, image, command, caDir, logDir, grants, npm = false, addHosts = [], embed = null, systemOne = null, omlx = null, search = null, now = Date.now() }) {
+export function startProxy({ docker, runId, image, command, caDir, logDir, grants, npm = false, addHosts = [], embed = null, systemOne = null, splash = null, search = null, now = Date.now() }) {
   assert(typeof docker === "function", `startProxy starts the proxy with ${typeof docker}, and callers hand it the docker runner`);
   assert(typeof logDir === "string", `startProxy shares ${typeof logDir} into the container, and the log directory the proxy writes must be a path on both sides`);
   assertRouteTarget("embed", embed, parseEmbedTarget);
   assertRouteTarget("systemone", systemOne, parseSystemOneTarget);
-  assertRouteTarget("omlx", omlx, parseOmlxTarget);
+  assertRouteTarget("splash", splash, parseSplashTarget);
   assertRouteTarget("search", search, parseSearchTarget);
   if (!Array.isArray(command) || command.length === 0) throw new VitoProxyError("no proxy command — pass the argv the container runs, for example node /app/server.mjs");
   if (grants.length === 0) throw new VitoProxyError("no granted secrets — pass the grants resolved for this run, since a proxy with none injects nothing");
   const { network, container } = names(runId);
   try {
     docker(["network", "create", "--internal", ...labels(now), network]);
-    docker(runArgs({ runId, image, command, caDir, logDir, now, npm, addHosts, embed, systemOne, omlx, search }));
+    docker(runArgs({ runId, image, command, caDir, logDir, now, npm, addHosts, embed, systemOne, splash, search }));
     docker(["network", "connect", "--alias", NETWORK_ALIAS, network, container]);
     assertLogDirShared({ docker, container, runId, logDir });
     const write = `umask 077 && cat > ${HANDOFF_FILE}.tmp && mv ${HANDOFF_FILE}.tmp ${HANDOFF_FILE}`;
@@ -119,7 +119,7 @@ export function startProxy({ docker, runId, image, command, caDir, logDir, grant
     stopProxy({ docker, runId });
     throw e;
   }
-  return { network, container, npmRoute: npm ? { env: vitoproxyNpmClientEnv(`${CA_DIR}/ca.crt`) } : null, embedRoute: embed ? { forward: `${NETWORK_ALIAS}:${EMBED_PORT}`, path: EMBED_PATH } : null, systemOneRoute: systemOne ? { forward: `${NETWORK_ALIAS}:${SYSTEMONE_PORT}`, path: SYSTEMONE_PATH } : null, omlxRoute: omlx ? { forward: `${NETWORK_ALIAS}:${OMLX_PORT}`, path: OMLX_PATH, target: omlx } : null, searchRoute: search ? { forward: `${NETWORK_ALIAS}:${SEARCH_PORT}`, path: SEARCH_PATH } : null };
+  return { network, container, npmRoute: npm ? { env: vitoproxyNpmClientEnv(`${CA_DIR}/ca.crt`) } : null, embedRoute: embed ? { forward: `${NETWORK_ALIAS}:${EMBED_PORT}`, path: EMBED_PATH } : null, systemOneRoute: systemOne ? { forward: `${NETWORK_ALIAS}:${SYSTEMONE_PORT}`, path: SYSTEMONE_PATH } : null, splashRoute: splash ? { forward: `${NETWORK_ALIAS}:${SPLASH_PORT}`, path: SPLASH_PATH, target: splash } : null, searchRoute: search ? { forward: `${NETWORK_ALIAS}:${SEARCH_PORT}`, path: SEARCH_PATH } : null };
 }
 
 export function stopProxy({ docker, runId, sleep, log = stderrLog }) {

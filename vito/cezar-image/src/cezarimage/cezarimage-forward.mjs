@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import * as nodeNet from "node:net";
 import { networkInterfaces } from "node:os";
-import { COCKPIT_HOST, COCKPIT_PORT, EMBED_FORWARD_ENV, EMBED_LOOPBACK, FORWARD_INTERFACE, OMLX_FORWARD_ENV, OMLX_LOOPBACK, SEARXNG_FORWARD_ENV, SEARXNG_LOOPBACK, SYSTEMONE_FORWARD_ENV, SYSTEMONE_LOOPBACK, CezarImageError } from "./cezarimage-shared.mjs";
+import { COCKPIT_HOST, COCKPIT_PORT, EMBED_FORWARD_ENV, EMBED_LOOPBACK, FORWARD_INTERFACE, SPLASH_FORWARD_ENV, SPLASH_LOOPBACK, SEARXNG_FORWARD_ENV, SEARXNG_LOOPBACK, SYSTEMONE_FORWARD_ENV, SYSTEMONE_LOOPBACK, CezarImageError } from "./cezarimage-shared.mjs";
 
 const TARGET_SHAPE = /^([^:\s]+):(\d+)$/;
 
@@ -67,10 +67,10 @@ export function startSystemOneForward({ env, forward = startForwarder }) {
   return startRouteForward({ env, envName: SYSTEMONE_FORWARD_ENV, loopback: SYSTEMONE_LOOPBACK, forward });
 }
 
-export function startOmlxForward({ env, forward = startForwarder }) {
-  assert(typeof env === "object", `startOmlxForward reads ${typeof env}, and the cockpit hands it the process env carrying ${OMLX_FORWARD_ENV}`);
-  assert(typeof forward === "function", `startOmlxForward starts ${typeof forward}, and the entry hands it startForwarder unless a test substitutes a fake`);
-  return startRouteForward({ env, envName: OMLX_FORWARD_ENV, loopback: OMLX_LOOPBACK, forward });
+export function startSplashForward({ env, forward = startForwarder }) {
+  assert(typeof env === "object", `startSplashForward reads ${typeof env}, and the cockpit hands it the process env carrying ${SPLASH_FORWARD_ENV}`);
+  assert(typeof forward === "function", `startSplashForward starts ${typeof forward}, and the entry hands it startForwarder unless a test substitutes a fake`);
+  return startRouteForward({ env, envName: SPLASH_FORWARD_ENV, loopback: SPLASH_LOOPBACK, forward });
 }
 
 export function startSearxngForward({ env, forward = startForwarder }) {

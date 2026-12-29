@@ -14,7 +14,7 @@ export const EXTENSION_DIRS = ["advisor", "subagent"];
 export const STAGED_DIRS = [...EXTENSION_DIRS.map((d) => join("extensions", d)), "agents"];
 const ADVISOR_KEYS = ["advisor", "executor", "advisorFallbackModel"];
 const LEVEL_TAIL = /:(off|minimal|low|medium|high|xhigh|max)$/;
-export const OMLX_COCKPIT_BASE_URL = "http://127.0.0.1:8010/v1";
+export const SPLASH_COCKPIT_BASE_URL = "http://127.0.0.1:8010/v1";
 
 export const bashRun = (args) => {
   assert(Array.isArray(args), `bashRun runs ${JSON.stringify(args)} under /bin/bash, and every caller hands it the argument list it built for that script`);
@@ -72,26 +72,26 @@ function readJson(fs, file, label) {
   try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch (err) { throw new CezarLaunchError(`cannot read ${label} (${file}): ${err.message}`); }
 }
 
-function applyOmlxRoute({ fs, stage, providers, omlx }) {
-  if (!omlx) return;
-  assert(typeof fs?.writeFileSync === "function", `applyOmlxRoute writes the staged models through ${typeof fs?.writeFileSync}, and a missing writer would leave the rendered provider at its host URL`);
-  assert(typeof stage === "string" && stage.length > 0, `applyOmlxRoute stages at ${JSON.stringify(stage)}, and an empty path would write models.json outside the staging directory`);
-  assert(providers && typeof providers === "object", `applyOmlxRoute rewrites the ${typeof providers} providers object, and a missing map would hide the missing oMLX provider`);
-  const provider = providers.omlx;
-  if (!provider) throw new CezarLaunchError(`the oMLX route is enabled but models.json has no omlx provider`);
-  provider.baseUrl = OMLX_COCKPIT_BASE_URL;
-  assert.equal(provider.baseUrl, OMLX_COCKPIT_BASE_URL, `applyOmlxRoute left the oMLX provider at ${provider.baseUrl}, and the cockpit forwarder expects ${OMLX_COCKPIT_BASE_URL}`);
+function applySplashRoute({ fs, stage, providers, splash }) {
+  if (!splash) return;
+  assert(typeof fs?.writeFileSync === "function", `applySplashRoute writes the staged models through ${typeof fs?.writeFileSync}, and a missing writer would leave the rendered provider at its host URL`);
+  assert(typeof stage === "string" && stage.length > 0, `applySplashRoute stages at ${JSON.stringify(stage)}, and an empty path would write models.json outside the staging directory`);
+  assert(providers && typeof providers === "object", `applySplashRoute rewrites the ${typeof providers} providers object, and a missing map would hide the missing splash provider`);
+  const provider = providers["splash-m5nano"];
+  if (!provider) throw new CezarLaunchError(`the splash route is enabled but models.json has no splash-m5nano provider`);
+  provider.baseUrl = SPLASH_COCKPIT_BASE_URL;
+  assert.equal(provider.baseUrl, SPLASH_COCKPIT_BASE_URL, `applySplashRoute left the splash provider at ${provider.baseUrl}, and the cockpit forwarder expects ${SPLASH_COCKPIT_BASE_URL}`);
   fs.writeFileSync(join(stage, "models.json"), `${JSON.stringify({ providers }, null, 2)}\n`);
 }
 
-function stageAll({ fs, run, vitoRoot, srcDir, stage, grants, omlx }) {
+function stageAll({ fs, run, vitoRoot, srcDir, stage, grants, splash }) {
   assert(typeof run === "function", `stageAll renders through ${typeof run}, and renderPiAgent hands it the runner that starts the render script`);
   assert(Array.isArray(grants), `stageAll checks the rendered providers against ${JSON.stringify(grants)}, and renderPiAgent hands it the grants the CLI resolved`);
   const res = run([join(vitoRoot, ...RENDER_SCRIPT), join(srcDir, "models.json"), join(stage, "models.json"), PLACEHOLDER]);
   if (res.status !== 0) throw new CezarLaunchError(`models.json render refused (exit ${res.status}):\n${String(res.stderr ?? "").trim()}`);
   const { providers } = readJson(fs, join(stage, "models.json"), "rendered models.json");
-  requireGrantedHosts({ providers, grants, skip: omlx ? ["omlx"] : [] });
-  applyOmlxRoute({ fs, stage, providers, omlx });
+  requireGrantedHosts({ providers, grants, skip: splash ? ["splash-m5nano"] : [] });
+  applySplashRoute({ fs, stage, providers, splash });
   const advisorSrc = join(srcDir, "advisor.json");
   if (fs.existsSync(advisorSrc)) {
     const advisor = readJson(fs, advisorSrc, "advisor.json");
@@ -110,7 +110,7 @@ function stageAll({ fs, run, vitoRoot, srcDir, stage, grants, omlx }) {
   if (fs.existsSync(join(srcDir, "agents"))) copyTree(join(srcDir, "agents"), join(stage, "agents"));
 }
 
-export function renderPiAgent({ home, vitoRoot, grants = [], web = false, omlx = null, search = null, fs = nodeFs, run = bashRun, notify = () => {} }) {
+export function renderPiAgent({ home, vitoRoot, grants = [], web = false, splash = null, search = null, fs = nodeFs, run = bashRun, notify = () => {} }) {
   assert(Array.isArray(grants), `renderPiAgent stages the pi agent for ${JSON.stringify(grants)}, and the CLI hands it the grants it collected from --grant`);
   assert(typeof run === "function", `renderPiAgent renders models.json through ${typeof run}, and the caller hands it the runner that starts the render script`);
   assert(typeof notify === "function", `renderPiAgent reports ${typeof notify} when there is no models.json to render, and the CLI hands it the writer that puts the note on stderr`);
@@ -132,7 +132,7 @@ export function renderPiAgent({ home, vitoRoot, grants = [], web = false, omlx =
   fs.mkdirSync(cockpit, { recursive: true, mode: 0o700 });
   const stage = fs.mkdtempSync(join(cockpit, ".pi-agent-stage-"));
   try {
-    stageAll({ fs, run, vitoRoot, srcDir, stage, grants, omlx });
+    stageAll({ fs, run, vitoRoot, srcDir, stage, grants, splash });
     fs.mkdirSync(at("extensions"), { recursive: true, mode: 0o700 });
     fs.rmSync(at("advisor.json"), { force: true });
     for (const f of STAGED_DIRS) fs.rmSync(at(f), { force: true, recursive: true });
