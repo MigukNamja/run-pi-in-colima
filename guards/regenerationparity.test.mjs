@@ -15,8 +15,8 @@ const AFKSLICE = resolve(ROOT, "bin", "lib", "slice", "afkslice.sh");
 const PROVIDERKEYS = resolve(ROOT, "bin", "lib", "providerkeys.sh");
 const SC_CLI = resolve(ROOT, "node_modules", "@ai-hero", "sandcastle", "dist", "main.js");
 
-const MODEL = catalogModels()[0].id;
 const HOST_MODELS = hostModelsPath();
+const HOST_MODELS_SKIP = existsSync(HOST_MODELS) ? false : `host models.json is not installed at ${HOST_MODELS}; set PI_CODING_AGENT_DIR to the host pi-agent directory`;
 const THINKING = "medium";
 const TEMPLATE = "blank";
 const TRACKER = "github-issues";
@@ -41,14 +41,15 @@ function regenerateMain() {
   const dir = mkdtempSync(join(tmpdir(), "regenparity-"));
   try {
     const fixture = buildFixture(dir);
+    const model = catalogModels()[0].id;
     const modelsSrc = join(dir, "host-models.json");
     writeFileSync(modelsSrc, JSON.stringify(hostDocument(), null, 2) + "\n");
-    const initSc = stockInit({ initDir: fixture.initDir, scCli: SC_CLI, template: TEMPLATE, tracker: TRACKER, model: MODEL, env: fixture.env });
+    const initSc = stockInit({ initDir: fixture.initDir, scCli: SC_CLI, template: TEMPLATE, tracker: TRACKER, model, env: fixture.env });
 
-    const owner = deriveOwner({ providerKeys: PROVIDERKEYS, modelsSrc, model: MODEL });
+    const owner = deriveOwner({ providerKeys: PROVIDERKEYS, modelsSrc, model });
     runAfkSlicePhase({
       repo: fixture.repo, initSc, initDir: fixture.initDir, slicePath: AFKSLICE, scriptDir: resolve(ROOT, "bin"),
-      model: MODEL, thinking: THINKING, imageAfk: IMAGE_AFK, tracker: TRACKER, env: fixture.env,
+      model, thinking: THINKING, imageAfk: IMAGE_AFK, tracker: TRACKER, env: fixture.env,
       modelRef: owner.modelRef, keys: owner.keys,
     });
 
@@ -61,7 +62,7 @@ function regenerateMain() {
   }
 }
 
-test("#717: the regeneration emits a non-empty main.mts that opens with its import block — the file itself is gitignored and re-rendered per host", { skip: STOCK_CLI_SKIP }, () => {
+test("#717: the regeneration emits a non-empty main.mts that opens with its import block — the file itself is gitignored and re-rendered per host", { skip: STOCK_CLI_SKIP || HOST_MODELS_SKIP }, () => {
   const regenerated = regenerateMain();
   assert.match(regenerated.toString("utf8").split("\n")[0], /^import /, "the regenerated main.mts lost its import block — the stock template or the passes drifted");
 });
