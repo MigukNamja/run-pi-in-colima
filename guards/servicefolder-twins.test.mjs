@@ -24,7 +24,7 @@ const SEAMCONTRACT = join(ROOT, "bin", "lib", "seamcontract.sh");
 const SHIPMANIFEST = join(ROOT, "bin", "lib", "slice", "shipmanifest.sh");
 const PLACEHOLDER = /__[A-Z_][A-Z0-9_]*__/;
 
-const MODEL_REF = "greenpt/glm-5.3-flash";
+const MODEL_REF = "greenpt/model-a";
 const THINKING = "medium";
 const IMAGE = "sandcastle:run-pi-in-colima";
 const PROVIDER_KEY_NAMES = "GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY";

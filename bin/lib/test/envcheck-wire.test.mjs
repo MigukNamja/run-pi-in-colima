@@ -5,7 +5,6 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { AFK, INSTALLER, KEYGATE, LIB_AGREE, LIB_VALUE, OWNER_PARSE, OWNER_REFUSE, TPL_AFK, TPL_TUI } from "./envcheck-helpers.mjs";
-import { renderableModelsFiles } from "../../../harness/lib/modelsmodes.mjs";
 
 test("#126/#357: both launcher templates call the no-arg shared preflight, which owns the module-check order — no hand-copied blocks", () => {
   const seq = [
@@ -112,25 +111,15 @@ test("the shape refusal's wording lives only in the module (#126)", () => {
 
 test("live bin/afk.sh stays byte-identical to the rendered template (lockstep)", () => {
   const root = resolve(import.meta.dirname, "..", "..", "..");
-  const modelsFiles = renderableModelsFiles(root);
-  assert.ok(modelsFiles.length > 0, "no models.json to render from — the committed fixture must exist");
   const driver = [
     "set -euo pipefail",
     `cd ${JSON.stringify(root)}`,
+    "rendered=bin/afk.sh.rendered",
+    "trap 'rm -f \"$rendered\"' EXIT",
     "source bin/lib/slice/render.sh",
-    "source bin/lib/providerkeys.sh",
-    `for m in ${modelsFiles.map((m) => JSON.stringify(m)).join(" ")}; do`,
-    '  pk_parse "$m"',
-    '  [[ -z "$PK_REFUSAL_TEXT" && -n "$PK_REQUIRED_LIST" ]] || { echo "$m is not provisionable: $PK_REFUSAL_TEXT" >&2; exit 1; }',
-    '  render_template bin/afk.sh.rendered bin/lib/slice/tpl/afk.sh.tpl',
-    "  cmp bin/afk.sh.rendered bin/afk.sh",
-    "  rm -f bin/afk.sh.rendered",
-    '  printf \'LOCKSTEP-OK %s\\n\' "$m"',
-    "done",
+    'render_template "$rendered" bin/lib/slice/tpl/afk.sh.tpl',
+    'cmp "$rendered" bin/afk.sh',
   ].join("\n");
   const r = spawnSync("bash", ["-c", driver, "lockstep"], { encoding: "utf8" });
   assert.equal(r.status, 0, `live launcher and rendered template diverged: ${r.stderr}`);
-  for (const models of modelsFiles) {
-    assert.ok(r.stdout.includes(`LOCKSTEP-OK ${models}\n`), `lockstep verdict missing for ${models}`);
-  }
 });

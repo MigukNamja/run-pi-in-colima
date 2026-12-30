@@ -4,10 +4,11 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFi
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { buildFixture, deriveOwner, runAfkSlicePhase, stockInit } from "./regenfixture.mjs";
+import { MODEL } from "./afkslicemain.mjs";
+import { syntheticCatalog } from "./modelcatalog.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const SC_CLI = join(ROOT, "node_modules", "@ai-hero", "sandcastle", "dist", "main.js");
-const MODELS_SRC = join(ROOT, "harness", "fixtures", "models.json");
 const TUI_GOLDEN = join(ROOT, "harness", "fixtures", "templates", "tui.mts.golden");
 
 let memo = null;
@@ -16,11 +17,13 @@ function renderMain(dir) {
   assert(typeof dir === "string" && dir.length > 0, `renderMain rendered the slice phase's main.mts into ${JSON.stringify(dir)}, and the copy targets that directory's .sandcastle — an empty value writes the entry into the harness working directory and every assertion about the rendered entry then reads this tree's own file`);
   const fixtureDir = mkdtempSync(join(tmpdir(), "entry-main-"));
   const fixture = buildFixture(fixtureDir);
-  const initSc = stockInit({ initDir: fixture.initDir, scCli: SC_CLI, template: "blank", tracker: "github-issues", model: "glm-5.3-flash", env: fixture.env });
-  const owner = deriveOwner({ providerKeys: join(ROOT, "bin", "lib", "providerkeys.sh"), modelsSrc: MODELS_SRC, model: "glm-5.3-flash" });
+  const modelsSrc = join(fixtureDir, "models.json");
+  writeFileSync(modelsSrc, JSON.stringify(syntheticCatalog(), null, 2) + "\n");
+  const initSc = stockInit({ initDir: fixture.initDir, scCli: SC_CLI, template: "blank", tracker: "github-issues", model: MODEL, env: fixture.env });
+  const owner = deriveOwner({ providerKeys: join(ROOT, "bin", "lib", "providerkeys.sh"), modelsSrc, model: MODEL });
   runAfkSlicePhase({
     repo: fixture.repo, initSc, initDir: fixture.initDir, slicePath: join(ROOT, "bin", "lib", "slice", "afkslice.sh"), scriptDir: join(ROOT, "bin"),
-    model: "glm-5.3-flash", thinking: "medium", imageAfk: "sandcastle:run-pi-in-colima-afk", tracker: "github-issues",
+    model: MODEL, thinking: "medium", imageAfk: "sandcastle:run-pi-in-colima-afk", tracker: "github-issues",
     env: fixture.env, modelRef: owner.modelRef, keys: owner.keys,
   });
   copyFileSync(join(fixture.repo, ".sandcastle", "main.mts"), join(dir, ".sandcastle", "main.mts"));

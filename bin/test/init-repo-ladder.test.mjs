@@ -6,7 +6,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { STOCK_MAIN } from "../../harness/lib/afkslicemain.mjs";
+import { MODEL, STOCK_MAIN } from "../../harness/lib/afkslicemain.mjs";
 import { spawnBackstopMs } from "../../harness/lib/spawnbackstop.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
@@ -20,7 +20,7 @@ const TOOLS = [
 ];
 const HOST_MODELS = {
   providers: {
-    greenpt: { baseUrl: "https://api.greenpt.invalid/v1", apiKey: "${GREENPT_API_KEY}", models: [{ id: "glm-5.3-flash" }] },
+    greenpt: { baseUrl: "https://api.greenpt.invalid/v1", apiKey: "${GREENPT_API_KEY}", models: [{ id: MODEL }] },
   },
 };
 const VALID_ENV = "GREENPT_API_KEY=real-key-material-1\nGH_TOKEN=real-token-1\n";
@@ -101,7 +101,7 @@ function buildJail() {
 }
 
 function installLadder(jail) {
-  const r = spawnSync("bash", [INSTALLER, jail.repo], {
+  const r = spawnSync("bash", [INSTALLER, jail.repo, "--model", MODEL], {
     encoding: "utf8",
     input: "",
     timeout: spawnBackstopMs(),

@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { ROOT, smoke } from "../../harness/lib/e2esmokepaths.mjs";
+import { syntheticCatalog } from "../../harness/lib/modelcatalog.mjs";
 
 test("the #334 ambient-net probe keeps its workspace under the user home and guards daemon visibility before the first bind mount", () => {
   const s = smoke();
@@ -53,14 +54,15 @@ test("the rendered Dockerfile bakes the four-state provider-key unset against th
   }
 });
 
-test("the ambient-unset cross-pin's key list is the PRODUCTION derivation — pk_parse over the installable fixture, not a literal (#340)", () => {
+test("the ambient-unset cross-pin's key list is the PRODUCTION derivation — pk_parse over a synthetic host-shaped catalog, not a literal (#340)", () => {
   const dir = mkdtempSync(join(tmpdir(), "ambient-unset-derived-"));
   try {
     const RENDER = resolve(import.meta.dirname, "..", "..", "bin", "lib", "slice", "render.sh");
     const IMAGEBUILD = resolve(import.meta.dirname, "..", "..", "bin", "lib", "image", "imagebuild.sh");
     const HELPER_TPL = resolve(import.meta.dirname, "..", "..", "bin", "lib", "slice", "tpl", "ghfetch.sh.tpl");
     const PROVIDERKEYS = resolve(import.meta.dirname, "..", "..", "bin", "lib", "providerkeys.sh");
-    const MODELS_SRC = resolve(import.meta.dirname, "..", "..", "harness", "fixtures", "models.json");
+    const MODELS_SRC = join(dir, "models.json");
+    writeFileSync(MODELS_SRC, JSON.stringify(syntheticCatalog(), null, 2) + "\n");
     const dst = join(dir, "rendered");
     const r = spawnSync("bash", ["-c",
       `set -euo pipefail
@@ -70,7 +72,7 @@ source ${JSON.stringify(resolve(ROOT, "bin", "lib", "seamcontract.sh"))} || exit
 source ${JSON.stringify(PROVIDERKEYS)} || exit 2
 pk_parse ${JSON.stringify(MODELS_SRC)} || exit 3
 [[ -z "$PK_REFUSAL_TEXT" ]] || { printf '%s\\n' "$PK_REFUSAL_TEXT" >&2; exit 4; }
-[[ -n "$PK_REQUIRED_LIST" ]] || { echo "pk_parse derived an EMPTY PK_REQUIRED_LIST from the installable fixture" >&2; exit 5; }
+[[ -n "$PK_REQUIRED_LIST" ]] || { echo "pk_parse derived an EMPTY PK_REQUIRED_LIST from the synthetic host-shaped catalog" >&2; exit 5; }
 printf 'KEYS=%s\\n' "$PK_REQUIRED_LIST"
 render_template ${JSON.stringify(dst)} ${JSON.stringify(join(ROOT, "bin", "lib", "slice", "tpl", "Dockerfile.tpl"))} "GITLEAKS_RUN=$(cat ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "gitleaks.tpl"))})" "RW_VERSION=$(repowise_pin)" "GHFETCH_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(HELPER_TPL)})" "GITCRED_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "gitcred.sh.tpl"))})" "HOLD_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "hold.sh.tpl"))})" "PIWORK_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(resolve(ROOT, "bin", "lib", "slice", "tpl", "piwork.sh.tpl"))})" "$@" "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST" $(seam_dockerfile_render_values)`,
       "render_template",
@@ -79,7 +81,7 @@ render_template ${JSON.stringify(dst)} ${JSON.stringify(join(ROOT, "bin", "lib",
     ], { encoding: "utf8" });
     assert.equal(r.status, 0, `derived Dockerfile render failed: ${r.stderr}`);
     const keys = /^KEYS=(.*)$/m.exec(r.stdout)?.[1];
-    assert.equal(keys, "GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY", "pk_parse over the installable fixture (the same models source the #348 guard derives from) must produce exactly the vector the cross-pin and the ambient probe pin — a rename, reorder or source-change in the production key derivation fails HERE, loudly, instead of drifting the baked unset behind a green literal");
+    assert.equal(keys, "GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY", "pk_parse over the synthetic host-shaped catalog must produce exactly the vector the cross-pin and the ambient probe pin — a rename, reorder or source-change in the production key derivation fails HERE, loudly, instead of drifting the baked unset behind a green literal");
     assert.match(readFileSync(dst, "utf8"), new RegExp(`unset ${keys}`), "the rendered Dockerfile bakes the four-state unset against the list the PRODUCTION derivation produced — pk_parse (bin/lib/providerkeys.sh) is where PK_REQUIRED_LIST comes from (phase_key_gate sets it, bin/lib/slice/interactiveslice.sh renders it), so template+renderer are proven against the real derivation, not a hand-copied literal");
   } finally {
     rmSync(dir, { recursive: true, force: true });
