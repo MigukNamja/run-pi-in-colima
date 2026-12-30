@@ -12,6 +12,7 @@ export const EXTENSION_SOURCE = [".sandcastle", ".pi", "extensions", "only-my-mo
 export const RENDERED = ["models.json", "advisor.json", join("extensions", "only-my-models.js")];
 export const EXTENSION_DIRS = ["advisor", "subagent"];
 export const STAGED_DIRS = [...EXTENSION_DIRS.map((d) => join("extensions", d)), "agents"];
+const REPO_AGENT_SOURCE = ["vito", "cezar-launch", "agents"];
 const ADVISOR_KEYS = ["advisor", "executor", "advisorFallbackModel"];
 const LEVEL_TAIL = /:(off|minimal|low|medium|high|xhigh|max)$/;
 export const SPLASH_COCKPIT_BASE_URL = "http://127.0.0.1:8010/v1";
@@ -107,6 +108,8 @@ function stageAll({ fs, run, vitoRoot, srcDir, stage, grants, splash }) {
     if (!fs.existsSync(from)) throw new CezarLaunchError(`the ${d} extension is missing at ${from}`);
     copyTree(from, join(stage, "extensions", d));
   }
+  const repoAgents = join(vitoRoot, ...REPO_AGENT_SOURCE);
+  if (fs.existsSync(repoAgents)) copyTree(repoAgents, join(stage, "agents"));
   if (fs.existsSync(join(srcDir, "agents"))) copyTree(join(srcDir, "agents"), join(stage, "agents"));
 }
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -125,19 +125,27 @@ test("modelsrender.sh run without arguments prints its usage and exits 2", () =>
 test("the advisor and subagent extensions and the user's agent definitions are staged, and a later start replaces them", () => {
   const { home, out } = fixture();
   mkdirSync(join(home, ".pi", "agent", "agents"));
-  writeFileSync(join(home, ".pi", "agent", "agents", "scout.md"), "one");
+  writeFileSync(join(home, ".pi", "agent", "agents", "work-ticket-worker.md"), "one");
   render(home);
   assert.ok(existsSync(join(out, "extensions", "advisor", "index.ts")));
   assert.ok(existsSync(join(out, "extensions", "subagent", "index.ts")));
-  assert.equal(readFileSync(join(out, "agents", "scout.md"), "utf8"), "one");
-  writeFileSync(join(home, ".pi", "agent", "agents", "scout.md"), "two");
+  assert.equal(readFileSync(join(out, "agents", "work-ticket-worker.md"), "utf8"), "one");
+  assert.ok(existsSync(join(out, "agents", "researcher.md")));
+  writeFileSync(join(home, ".pi", "agent", "agents", "work-ticket-worker.md"), "two");
+  writeFileSync(join(home, ".pi", "agent", "agents", "researcher.md"), "---\nname: researcher\ndescription: host\n---\nhost researcher\n");
   render(home);
-  assert.equal(readFileSync(join(out, "agents", "scout.md"), "utf8"), "two");
+  assert.equal(readFileSync(join(out, "agents", "work-ticket-worker.md"), "utf8"), "two");
+  assert.match(readFileSync(join(out, "agents", "researcher.md"), "utf8"), /host researcher/);
+  rmSync(join(home, ".pi", "agent", "agents", "researcher.md"));
+  render(home);
+  assert.match(readFileSync(join(out, "agents", "researcher.md"), "utf8"), /Investigate a question/);
   assert.deepEqual(cockpitEntries(home), ["pi-agent"]);
 });
 
-test("no agents folder on the host means no staged agents", () => {
+test("no agents folder on the host still stages the tracked researcher fallback", () => {
   const { home, out } = fixture();
   render(home);
-  assert.equal(existsSync(join(out, "agents")), false);
+  const definition = readFileSync(join(out, "agents", "researcher.md"), "utf8");
+  assert.match(definition, /^---\nname: researcher\n/);
+  assert.match(definition, /description: /);
 });
