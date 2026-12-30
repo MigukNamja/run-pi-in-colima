@@ -32,7 +32,7 @@ const BROKER_MODULES = [
   "herdr-broker/herdr-broker-wire.mjs",
 ];
 
-const MODEL_REF = "greenpt/glm-5.3-flash";
+const MODEL_REF = "greenpt/model-a";
 const THINKING = "medium";
 const IMAGE = "sandcastle:run-pi-in-colima";
 

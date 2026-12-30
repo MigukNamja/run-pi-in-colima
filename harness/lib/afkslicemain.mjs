@@ -1,4 +1,6 @@
-export const MODEL = "glm-5.3-flash";
+import { SYNTHETIC_MODEL } from "./modelcatalog.mjs";
+
+export const MODEL = SYNTHETIC_MODEL;
 
 export const STOCK_MAIN = `import { run, pi } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
@@ -50,7 +52,7 @@ await startupGuard({ repoRoot: resolve(import.meta.dirname, "..") });
 
 export const template = true;
 
-const AFK_AGENT = pi(process.env.AFK_MODEL || "greenpt/glm-5.3-flash:medium");
+const AFK_AGENT = pi(process.env.AFK_MODEL || "greenpt/${MODEL}:medium");
 
 const AFK_FORWARDS = await loadForwards({ exclude: ["TAILSCALE_AUTHKEY", "OBSIDIAN_API_KEY"] });
 if (!Object.keys(AFK_FORWARDS).length) {

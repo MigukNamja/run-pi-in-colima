@@ -11,7 +11,7 @@ export const SHIPMANIFEST = resolve(ROOT, "bin", "lib", "slice", "shipmanifest.s
 export const GOLDEN = resolve(ROOT, "harness", "fixtures", "templates", "Dockerfile.afk.golden");
 export const TPL = resolve(ROOT, "bin", "lib", "slice", "tpl", "Dockerfile.afk.tpl");
 
-const MODEL_REF = "greenpt/glm-5.3-flash";
+const MODEL_REF = `greenpt/${MODEL}`;
 const THINKING = "medium";
 export const IMAGE = "sandcastle:fixture-afk";
 export const KEYS = "GREENPT_API_KEY TENSORX_API_KEY";

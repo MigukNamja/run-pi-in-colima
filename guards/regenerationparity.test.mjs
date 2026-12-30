@@ -8,23 +8,23 @@ import { join, resolve } from "node:path";
 
 import { buildFixture, deriveOwner, runAfkSlicePhase, stockInit } from "../harness/lib/regenfixture.mjs";
 import { STOCK_CLI_SKIP } from "../harness/lib/stockcli.mjs";
+import { catalogModels, hostDocument, hostModelsPath } from "../harness/lib/modelcatalog.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const AFKSLICE = resolve(ROOT, "bin", "lib", "slice", "afkslice.sh");
 const PROVIDERKEYS = resolve(ROOT, "bin", "lib", "providerkeys.sh");
 const SC_CLI = resolve(ROOT, "node_modules", "@ai-hero", "sandcastle", "dist", "main.js");
 
-const MODEL = "glm-5.3-flash";
+const MODEL = catalogModels()[0].id;
+const HOST_MODELS = hostModelsPath();
 const THINKING = "medium";
 const TEMPLATE = "blank";
 const TRACKER = "github-issues";
 const IMAGE_AFK = "sandcastle:run-pi-in-colima-afk";
 
-const MODELS_SRC = resolve(ROOT, "harness", "fixtures", "models.json");
-
-test("#348: the guard's models source is hermetic — the installable fixture, never the tree's rendered artifact", () => {
-  assert.equal(MODELS_SRC, resolve(ROOT, "harness", "fixtures", "models.json"),
-    "MODELS_SRC must be the placeholder-keyed fixture unconditionally: on any provisioned tree the gitignored .sandcastle/models.json exists first, its keyless-sentinel apiKeys make pk_parse correctly derive no provider keys, the regeneration then emits no provider deletes, and the #270 guard convicts the tracked bytes of a hand edit that does not exist (#348 — CI cannot see this; the file is untracked)");
+test("#348: the guard inherits the host models.json and has no tracked fallback", () => {
+  assert.equal(HOST_MODELS, hostModelsPath(), `the guard must read the configured host catalog; received ${HOST_MODELS}`);
+  assert.ok(!HOST_MODELS.startsWith(join(ROOT, "harness")), `the host catalog must not be a tracked fixture; received ${HOST_MODELS}`);
 });
 
 
@@ -35,15 +35,17 @@ function regenerateMain() {
 
   assert.ok(existsSync(SC_CLI),
     "@ai-hero/sandcastle is not installed — run npm install (or npm ci) first; the guard drives the real stock CLI (#270)");
-  assert.ok(existsSync(MODELS_SRC),
-    "no models source — harness/fixtures/models.json is missing; the guard derives MODEL_REF/PK_REQUIRED_LIST from the installable fixture, never the tree's rendered artifact (#348)");
+  assert.ok(existsSync(HOST_MODELS),
+    `no host models source — ${HOST_MODELS} is missing; the guard inherits the host catalog (#348)`);
 
   const dir = mkdtempSync(join(tmpdir(), "regenparity-"));
   try {
     const fixture = buildFixture(dir);
+    const modelsSrc = join(dir, "host-models.json");
+    writeFileSync(modelsSrc, JSON.stringify(hostDocument(), null, 2) + "\n");
     const initSc = stockInit({ initDir: fixture.initDir, scCli: SC_CLI, template: TEMPLATE, tracker: TRACKER, model: MODEL, env: fixture.env });
 
-    const owner = deriveOwner({ providerKeys: PROVIDERKEYS, modelsSrc: MODELS_SRC, model: MODEL });
+    const owner = deriveOwner({ providerKeys: PROVIDERKEYS, modelsSrc, model: MODEL });
     runAfkSlicePhase({
       repo: fixture.repo, initSc, initDir: fixture.initDir, slicePath: AFKSLICE, scriptDir: resolve(ROOT, "bin"),
       model: MODEL, thinking: THINKING, imageAfk: IMAGE_AFK, tracker: TRACKER, env: fixture.env,

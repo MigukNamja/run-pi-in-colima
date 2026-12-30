@@ -10,7 +10,7 @@ import { repoFiles, unaccounted } from "../harness/lib/repofiles.mjs";
 const ROOT = resolve(import.meta.dirname, "..");
 const RENDER = resolve(ROOT, "bin", "lib", "slice", "render.sh");
 
-const MODEL_REF = "greenpt/glm-5.3-flash";
+const MODEL_REF = "greenpt/model-a";
 const THINKING = "medium";
 const IMAGE = "sandcastle:run-pi-in-colima";
 const GUARD_DELETES = ["GREENPT_API_KEY", "TENSORX_API_KEY", "GH_TOKEN"]

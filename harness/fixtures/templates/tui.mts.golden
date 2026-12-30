@@ -10,7 +10,7 @@ import { isSessionWorking } from "./herdr/herdr-working.mjs";
 import { startHerdrLadder } from "./herdr/herdr-ladder.mjs";
 import { runSession, SessionRefusal } from "./tui-launch.mts";
 
-const MODEL_REF = "greenpt/glm-5.3-flash";
+const MODEL_REF = "greenpt/model-a";
 const THINKING = "medium";
 
 const TMUX_WRAP_SH = [

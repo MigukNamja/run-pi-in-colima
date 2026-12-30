@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { renderableModelsFiles } from "../../../../harness/lib/modelsmodes.mjs";
 import { tplSha } from "../../../../harness/lib/tplsha.mjs";
 import { DF, ROOT, stamp } from "../launcherfixture.mjs";
 import { launchScript, npxLog, keygateSandbox } from "./keygate-helpers.mjs";
@@ -18,31 +17,16 @@ function templateBody() {
 }
 
 test("committed bin/tui.sh stays byte-identical to the RENDERED installer template (lockstep)", () => {
-  const candidates = renderableModelsFiles(ROOT);
-  assert.ok(candidates.length > 0, "no models.json to render from — the committed fixture must exist");
-  const shquote = (s) => `'${s.replaceAll("'", `'\\''`)}'`;
   const body =
     'set -euo pipefail\n' +
     'cd "$1"\n' +
     'SCRATCH="$(mktemp -d)"\n' +
     'trap \'rm -rf "$SCRATCH"\' EXIT\n' +
     'source bin/lib/slice/render.sh\n' +
-    'source bin/lib/providerkeys.sh\n' +
-    'pk_parse "$2"\n' +
-    '[[ -z "$PK_REFUSAL_TEXT" && -n "$PK_REQUIRED_LIST" ]] || { echo "$2 is not provisionable: $PK_REFUSAL_TEXT" >&2; exit 1; }\n' +
     'render_template "$SCRATCH/tui.sh.rendered" bin/lib/slice/tpl/tui.sh.tpl\n' +
     'cmp "$SCRATCH/tui.sh.rendered" bin/tui.sh\n';
-  const driver = [
-    "set -u",
-    "fail=0",
-    ...candidates.map(
-      (models) =>
-        `if ! bash -c ${shquote(body)} lockstep ${JSON.stringify(ROOT)} ${JSON.stringify(models)} 2>&1; then printf 'DIVERGED ${JSON.stringify(models)}\\n'; fail=1; fi`,
-    ),
-    "exit $fail",
-  ].join("\n");
-  const r = spawnSync("bash", ["-c", driver], { encoding: "utf8" });
-  assert.equal(r.status, 0, `live launcher and rendered template diverged:\n${r.stdout}`);
+  const r = spawnSync("bash", ["-c", body, "lockstep", ROOT], { encoding: "utf8" });
+  assert.equal(r.status, 0, `live launcher and rendered template diverged:\n${r.stdout}${r.stderr}`);
 });
 
 function pinned() {
