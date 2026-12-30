@@ -9,13 +9,19 @@ import {
 test("#260 pick: lowest-numbered open ready-for-agent issue wins; blocked and tried tickets are skipped; an empty queue drains", async () => {
   const h = fixture();
   try {
-    const gh = fakeGh({ issues: [{ number: 261, title: "b" }, { number: 260, title: "a" }, { number: 262, title: "c" }], blocked: { 261: 2 } });
+    const ISSUES = [{ number: 261, title: "b" }, { number: 260, title: "a" }, { number: 262, title: "c" }];
+    const BLOCKED = { 261: 2 };
+    const lowestOpen = (tried) => ISSUES
+      .filter((i) => BLOCKED[i.number] === undefined && !tried.has(i.number))
+      .map((i) => i.number)
+      .sort((a, b) => a - b)[0];
+    const gh = fakeGh({ issues: ISSUES, blocked: BLOCKED });
     const first = await pickNext(gh, { repoRoot: h.dir });
     assert.equal(first.picked, true);
-    assert.equal(first.issue.number, 260, "lowest number with no open blocker");
+    assert.equal(first.issue.number, lowestOpen(new Set()), "lowest number with no open blocker");
     const second = await pickNext(gh, { repoRoot: h.dir, tried: new Set([260]) });
     assert.equal(second.picked, true);
-    assert.equal(second.issue.number, 262, "the tried ticket is not re-picked");
+    assert.equal(second.issue.number, lowestOpen(new Set([260])), "the tried ticket is not re-picked");
     const third = await pickNext(gh, { repoRoot: h.dir, tried: new Set([260, 262]) });
     assert.equal(third.picked, false);
     assert.equal(third.reason, "no unblocked, untried ticket", "all remaining tickets blocked/tried → a distinguishable end");

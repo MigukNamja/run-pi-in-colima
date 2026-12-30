@@ -17,14 +17,17 @@ function runFixture(body) {
   return { ...r, script };
 }
 
+const PHASE = "smoke test phase";
+const LAST_STEP = "about to do the fragile step";
+
 const PRELUDE = [
   'source "$ERRTRAP"',
   "BOLD=$'\u001b[1m'; DIM=$'\u001b[2m'; RED=$'\u001b[31m'; GREEN=$'\u001b[32m'; YELLOW=$'\u001b[33m'; OFF=$'\u001b[0m'",
   'info() { printf \'%s\\n\' "${GREEN}==>${OFF} $*"; errtrap_record "$*"; }',
   'die()  { printf \'%s\\n\' "${RED}ERROR:${OFF} $*" >&2; exit 1; }',
   "errtrap_install",
-  "errtrap_phase 'smoke test phase'",
-  'info "about to do the fragile step"',
+  `errtrap_phase '${PHASE}'`,
+  `info "${LAST_STEP}"`,
 ].join("\n");
 
 test("#160 unguarded failure: banner (file:line, phase, last step, re-run hint), original status preserved", () => {
@@ -33,10 +36,10 @@ test("#160 unguarded failure: banner (file:line, phase, last step, re-run hint),
   assert.match(r.stderr, /ERROR: installer step failed \(status 1\) at fixture\.sh:\d+/);
   assert.match(r.stderr, /re-run bin\/init-repo\.sh/);
   assert.doesNotMatch(r.stderr, /unbound variable/, "the handler is self-contained — no installer color/helper borrowed");
-  assert.match(r.stderr, /phase: smoke test phase/);
-  assert.match(r.stderr, /last step: about to do the fragile step/);
+  assert.match(r.stderr, new RegExp(`phase: ${PHASE}`));
+  assert.match(r.stderr, new RegExp(`last step: ${LAST_STEP}`));
   assert.match(r.stderr, /re-run bin\/init-repo\.sh/);
-  assert.match(r.stdout, /==>.\[0m about to do the fragile step/, "the info banner itself still prints to stdout (real colors — fixture mirrors the installer)");
+  assert.match(r.stdout, new RegExp(`==>.\\[0m ${LAST_STEP}`), "the info banner itself still prints to stdout (real colors — fixture mirrors the installer)");
 });
 
 test("#160 non-1 statuses are preserved too (the handler never rewrites the code)", () => {
