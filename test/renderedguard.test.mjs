@@ -3,8 +3,7 @@ import assert from "node:assert/strict";
 import { renderedEntryText } from "../harness/lib/renderedentry.mjs";
 import { syntheticCatalog } from "../harness/lib/modelcatalog.mjs";
 import { STOCK_CLI_SKIP } from "../harness/lib/stockcli.mjs";
-
-const KEYLESS_SENTINEL = "no key required";
+import { KEYLESS_SENTINEL } from "../credential-proxy/src/proxylifecycle/proxylifecycle.mjs";
 
 function providerKeyVars() {
   const models = syntheticCatalog();
