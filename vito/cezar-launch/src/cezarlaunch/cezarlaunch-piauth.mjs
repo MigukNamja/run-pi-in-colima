@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 
-export const PI_PROVIDERS = Object.freeze({ ANTHROPIC_API_KEY: "anthropic", GREENPT_API_KEY: "greenpt", TENSORX_API_KEY: "tensorx", SPLASH_API_KEY: "splash-m5nano" });
+export const PI_PROVIDERS = Object.freeze({ ANTHROPIC_API_KEY: "anthropic", GREENPT_API_KEY: "greenpt", TENSORX_API_KEY: "tensorx", SPLASH_API_KEY: "splash" });
 export const PLACEHOLDER = "placeholder";
 
 export function piAuthJson(grants = []) {

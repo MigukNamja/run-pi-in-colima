@@ -15,7 +15,7 @@ DEFAULT_GRANTS="GH_GIT ANTHROPIC_API_KEY GH_API GREENPT_API_KEY TENSORX_API_KEY 
 export CEZAR_TAILNET="${CEZAR_TAILNET-1}"
 export VITO_EMBED="${VITO_EMBED-host.docker.internal:8080}"
 export VITO_SYSTEMONE="${VITO_SYSTEMONE-host.docker.internal:8009}"
-export VITO_SPLASH="${VITO_SPLASH-host.docker.internal:8005}"
+export VITO_SPLASH="${VITO_SPLASH-host.docker.internal:8010}"
 export VITO_SEARXNG="${VITO_SEARXNG-host.docker.internal:8888}"
 
 . "$HERE/cezar-preflight.sh"

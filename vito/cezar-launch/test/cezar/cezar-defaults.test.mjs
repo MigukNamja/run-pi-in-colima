@@ -39,7 +39,7 @@ test("start hands the launcher VITO_SYSTEMONE=host.docker.internal:8009 when the
 test("start hands the launcher the splash target and grant by default, and an empty target turns it off", () => {
   const f = makeCezarFixture();
   assert.equal(f.run("start", { VITO_SPLASH: undefined }).status, 0);
-  assert.equal(splash(f), "host.docker.internal:8005");
+  assert.equal(splash(f), "host.docker.internal:8010");
   assert.match(readFileSync(join(f.dir, "launch.args"), "utf8"), /--grant SPLASH_API_KEY/);
   f.run("stop");
   assert.equal(f.run("start", { VITO_SPLASH: "" }).status, 0);
