@@ -56,5 +56,5 @@ test("a basic grant on both GitHub hosts is not enough: no config, and a notice 
 
 test("greenpt, tensorx and splash grants each become a placeholder-only provider entry", () => {
   const auth = piAuthJson([{ name: "GREENPT_API_KEY" }, { name: "TENSORX_API_KEY" }, { name: "SPLASH_API_KEY" }]);
-  assert.deepEqual(auth, { greenpt: { type: "api_key", key: "placeholder" }, tensorx: { type: "api_key", key: "placeholder" }, "splash-m5nano": { type: "api_key", key: "placeholder" } });
+  assert.deepEqual(auth, { greenpt: { type: "api_key", key: "placeholder" }, tensorx: { type: "api_key", key: "placeholder" }, "splash": { type: "api_key", key: "placeholder" } });
 });

@@ -52,7 +52,7 @@ environment:
   VITO_SYSTEMONE     host:port of the host decision-model server (default
                      host.docker.internal:8009); empty turns the route off
   VITO_SPLASH        host:port of the host splash server (default
-                     host.docker.internal:8005); empty turns the route off
+                     host.docker.internal:8010); empty turns the route off
   VITO_SEARXNG       host:port of the host SearXNG server (default
                      host.docker.internal:8888); empty turns the route off
                      and web search stays strict-Brave

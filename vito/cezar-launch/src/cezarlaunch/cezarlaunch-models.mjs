@@ -78,8 +78,8 @@ function applySplashRoute({ fs, stage, providers, splash }) {
   assert(typeof fs?.writeFileSync === "function", `applySplashRoute writes the staged models through ${typeof fs?.writeFileSync}, and a missing writer would leave the rendered provider at its host URL`);
   assert(typeof stage === "string" && stage.length > 0, `applySplashRoute stages at ${JSON.stringify(stage)}, and an empty path would write models.json outside the staging directory`);
   assert(providers && typeof providers === "object", `applySplashRoute rewrites the ${typeof providers} providers object, and a missing map would hide the missing splash provider`);
-  const provider = providers["splash-m5nano"];
-  if (!provider) throw new CezarLaunchError(`the splash route is enabled but models.json has no splash-m5nano provider`);
+  const provider = providers["splash"];
+  if (!provider) throw new CezarLaunchError(`the splash route is enabled but models.json has no splash provider`);
   provider.baseUrl = SPLASH_COCKPIT_BASE_URL;
   assert.equal(provider.baseUrl, SPLASH_COCKPIT_BASE_URL, `applySplashRoute left the splash provider at ${provider.baseUrl}, and the cockpit forwarder expects ${SPLASH_COCKPIT_BASE_URL}`);
   fs.writeFileSync(join(stage, "models.json"), `${JSON.stringify({ providers }, null, 2)}\n`);
@@ -91,7 +91,7 @@ function stageAll({ fs, run, vitoRoot, srcDir, stage, grants, splash }) {
   const res = run([join(vitoRoot, ...RENDER_SCRIPT), join(srcDir, "models.json"), join(stage, "models.json"), PLACEHOLDER]);
   if (res.status !== 0) throw new CezarLaunchError(`models.json render refused (exit ${res.status}):\n${String(res.stderr ?? "").trim()}`);
   const { providers } = readJson(fs, join(stage, "models.json"), "rendered models.json");
-  requireGrantedHosts({ providers, grants, skip: splash ? ["splash-m5nano"] : [] });
+  requireGrantedHosts({ providers, grants, skip: splash ? ["splash"] : [] });
   applySplashRoute({ fs, stage, providers, splash });
   const advisorSrc = join(srcDir, "advisor.json");
   if (fs.existsSync(advisorSrc)) {
