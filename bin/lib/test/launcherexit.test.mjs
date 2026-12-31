@@ -62,7 +62,10 @@ test("#167 afk smoke failure exits 1 and the die legend names the whole matrix (
     const line = refusalLine(r);
     assert.ok(line, "the smoke die must go to stderr as an ERROR line");
     assert.ok(line.includes("smoke test failed"), `the refusal must be the smoke die: ${line}`);
-    for (const code of ["gh=2", "perms=3", "entrypoint=4", "git credential=5", "gitleaks=6"]) {
+    const legend = readFileSync(resolve(ROOT, "bin", "lib", "image", "imagebuild.sh"), "utf8")
+      .match(/\((?:[a-z ]+=\d+)(?:,\s*[a-z ]+=\d+)+\)/)?.[0];
+    assert.ok(legend, "the product source must carry the die legend");
+    for (const code of legend.slice(1, -1).split(",").map((s) => s.trim())) {
       assert.ok(line.includes(code), `the legend must name ${code}: ${line}`);
     }
     assert.deepEqual(

@@ -61,7 +61,7 @@ test("#128: Dockerfile renders with the npm list and NO baked advisor block", ()
     assert.ok(!/^COPY[^\n]*advisor\.json/m.test(df), "no advisor COPY block may remain (config is mounted, not baked)");
     assert.ok(!/^COPY[^\n]*models\.json/m.test(df), "no models.json COPY block may remain (config is mounted, not baked)");
     assert.ok(df.includes("COPY entrypoint.sh /usr/local/bin/sandcastle-entrypoint.sh"), "the entrypoint wrapper must be baked");
-    assert.ok(adv.includes("glm-5.3-flash"), "the host advisor.json must be staged at .sandcastle/ for the mount");
+    assert.ok(adv.includes(MODEL_REF.split("/").pop()), "the host advisor.json must be staged at .sandcastle/ for the mount");
     assert.ok(existsSync(join(dir, ".sandcastle", "entrypoint.sh")), "the phase must render .sandcastle/entrypoint.sh (a build hash input)");
   } finally {
     rmSync(dir, { recursive: true, force: true });

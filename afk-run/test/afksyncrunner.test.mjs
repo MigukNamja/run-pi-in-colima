@@ -38,7 +38,7 @@ describe("#627 a declared-red night lands a candidate that adds no container fai
       assert.equal(worse.r.kind, "container", "a grown container failure is its own refusal kind, routed by #570's classification");
       assert.equal(h.rev("main"), base, "main never moves for a tree the container reads worse than its launch");
       assert.notEqual(h.rev(BRANCH), null, "the work strands rather than publishing");
-      assert.match(worse.r.detail, /the step comments fails now/);
+      assert.ok(worse.r.detail.includes(grown[0]), "the refusal detail must quote the container failure the check reported");
       assert.match(worse.stderr, /the container got worse than the launch's declared red/);
     } finally {
       h.cleanup();
