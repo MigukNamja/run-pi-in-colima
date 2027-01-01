@@ -27,7 +27,7 @@ export { haproxyConfig } from "./proxylifecycle-config.mjs";
 export { haproxyValidate } from "./proxylifecycle-validate.mjs";
 export { reapOrphans } from "./proxylifecycle-docker.mjs";
 export { startProxyLifecycle } from "./proxylifecycle-lifecycle.mjs";
-export { migrate } from "./proxylifecycle-migrate.mjs";
+export { migrate, rederive } from "./proxylifecycle-migrate.mjs";
 export { bootstrap } from "./proxylifecycle-bootstrap.mjs";
 export { proxySmoke } from "./proxylifecycle-smoke.mjs";
 export { cliSmoke } from "./proxylifecycle-cli.mjs";

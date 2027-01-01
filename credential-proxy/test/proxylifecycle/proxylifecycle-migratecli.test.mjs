@@ -114,3 +114,133 @@ test("migrate: refusals — missing key, literal apiKey, and a new provider whos
     rmSync(storeDir, { recursive: true, force: true });
   }
 });
+
+test("rederive: the CLI rebuilds the store from the picked set, preserves the keys, and rewrites --out to proxy mode", () => {
+  const dir = tempDir("pl-rederive-");
+  const storeDir = tempDir("pl-rederive-store-");
+  try {
+    const modelsPath = writeModels(dir);
+    const envPath = writeEnv(dir);
+    migrate({ modelsPath, envPath, storeDir });
+    const keysBefore = readFileSync(join(storeDir, "provider-keys.env"), "utf8");
+    const changed = JSON.parse(JSON.stringify(FIXTURE_MODELS));
+    changed.providers.splash.baseUrl = "http://host.docker.internal:8006/v1";
+    const pickedPath = join(dir, "picked.json");
+    writeFileSync(pickedPath, JSON.stringify(changed, null, 2) + "\n");
+    const outPath = join(dir, "sandbox-models.json");
+    writeFileSync(outPath, readFileSync(modelsPath, "utf8"));
+    const r = spawnSync("node", [MODULE, "rederive", "--models", pickedPath, "--store-dir", storeDir, "--out", outPath], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(r.stdout.includes("store re-derived at"), r.stdout);
+    assert.ok(r.stdout.includes("keys preserved [GREENPT_API_KEY, KAPITSA_API_KEY, TENSORX_API_KEY]"), r.stdout);
+    const store = loadStore(storeDir);
+    assert.equal(store.providers.splash.upstream, "http://host.docker.internal:8006/v1", "the host-config change reaches the store's upstream");
+    assert.equal(store.providers.greenpt.upstream, "https://api.eu.greenpt.ai/v1", "the untouched providers keep their upstreams");
+    const out = JSON.parse(readFileSync(outPath, "utf8"));
+    assert.equal(out.providers.splash.baseUrl, "http://llmproxy:8083/v1", "the sandbox file points at the re-derived listener port");
+    assert.equal(readFileSync(join(storeDir, "provider-keys.env"), "utf8"), keysBefore, "the store's keys are preserved verbatim");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});
+
+test("rederive: the CLI refuses a missing or aliased --out before any write", () => {
+  const dir = tempDir("pl-rederive-usage-");
+  const storeDir = tempDir("pl-rederive-usage-store-");
+  try {
+    const modelsPath = writeModels(dir);
+    const envPath = writeEnv(dir);
+    migrate({ modelsPath, envPath, storeDir });
+    const storeBefore = readFileSync(join(storeDir, "providers.json"), "utf8");
+    const pickedPath = join(dir, "picked.json");
+    writeFileSync(pickedPath, JSON.stringify(FIXTURE_MODELS, null, 2) + "\n");
+    const pickedBefore = readFileSync(pickedPath, "utf8");
+    const rNoOut = spawnSync("node", [MODULE, "rederive", "--models", pickedPath, "--store-dir", storeDir], { encoding: "utf8" });
+    assert.equal(rNoOut.status, 1, rNoOut.stderr);
+    assert.ok(rNoOut.stderr.includes("--models and --out"), rNoOut.stderr);
+    const rAliased = spawnSync("node", [MODULE, "rederive", "--models", pickedPath, "--store-dir", storeDir, "--out", pickedPath], { encoding: "utf8" });
+    assert.equal(rAliased.status, 1, rAliased.stderr);
+    assert.ok(rAliased.stderr.includes("--out === --models"), rAliased.stderr);
+    assert.equal(readFileSync(join(storeDir, "providers.json"), "utf8"), storeBefore, "the store is untouched by a refused rederive");
+    assert.equal(readFileSync(pickedPath, "utf8"), pickedBefore, "the picked set is never overwritten");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});
+
+test("rederive: a picked provider whose key the store lacks refuses before any write", () => {
+  const dir = tempDir("pl-rederive-missing-");
+  const storeDir = tempDir("pl-rederive-missing-store-");
+  try {
+    const modelsPath = writeModels(dir);
+    const envPath = writeEnv(dir);
+    migrate({ modelsPath, envPath, storeDir });
+    const storeBefore = readFileSync(join(storeDir, "providers.json"), "utf8");
+    const keysBefore = readFileSync(join(storeDir, "provider-keys.env"), "utf8");
+    const added = JSON.parse(JSON.stringify(FIXTURE_MODELS));
+    added.providers.newguy = { baseUrl: "https://new.example/v1", apiKey: "${NEW_API_KEY}", models: [{ id: "n-1" }] };
+    const pickedPath = join(dir, "picked.json");
+    writeFileSync(pickedPath, JSON.stringify(added, null, 2) + "\n");
+    const outPath = join(dir, "out.json");
+    writeFileSync(outPath, "{}\n");
+    const r = spawnSync("node", [MODULE, "rederive", "--models", pickedPath, "--store-dir", storeDir, "--out", outPath], { encoding: "utf8" });
+    assert.equal(r.status, 1, r.stderr);
+    assert.ok(r.stderr.includes("NEW_API_KEY"), r.stderr);
+    assert.ok(r.stderr.includes("provider-keys.env"), r.stderr);
+    assert.equal(readFileSync(join(storeDir, "providers.json"), "utf8"), storeBefore, "the store is untouched on refusal");
+    assert.equal(readFileSync(join(storeDir, "provider-keys.env"), "utf8"), keysBefore, "the keys are untouched on refusal");
+    assert.equal(readFileSync(outPath, "utf8"), "{}\n", "the out file is untouched on refusal");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});
+
+test("rederive: re-running over an unchanged picked set is byte-idempotent", () => {
+  const dir = tempDir("pl-rederive-idem-");
+  const storeDir = tempDir("pl-rederive-idem-store-");
+  try {
+    const modelsPath = writeModels(dir);
+    const envPath = writeEnv(dir);
+    migrate({ modelsPath, envPath, storeDir });
+    const pickedPath = join(dir, "picked.json");
+    writeFileSync(pickedPath, JSON.stringify(FIXTURE_MODELS, null, 2) + "\n");
+    const outPath = join(dir, "out.json");
+    writeFileSync(outPath, readFileSync(modelsPath, "utf8"));
+    let r = spawnSync("node", [MODULE, "rederive", "--models", pickedPath, "--store-dir", storeDir, "--out", outPath], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    const outFirst = readFileSync(outPath, "utf8");
+    const storeFirst = readFileSync(join(storeDir, "providers.json"), "utf8");
+    r = spawnSync("node", [MODULE, "rederive", "--models", pickedPath, "--store-dir", storeDir, "--out", outPath], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(readFileSync(outPath, "utf8"), outFirst, "the second re-derive leaves the models file byte-identical");
+    assert.equal(readFileSync(join(storeDir, "providers.json"), "utf8"), storeFirst, "the second re-derive leaves the store byte-identical");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});
+
+test("rederive: a corrupt store refuses and is left untouched", () => {
+  const dir = tempDir("pl-rederive-corrupt-");
+  const storeDir = tempDir("pl-rederive-corrupt-store-");
+  try {
+    mkdirSync(storeDir, { recursive: true });
+    writeFileSync(join(storeDir, "providers.json"), "{ not json\n", { mode: 0o600 });
+    writeFileSync(join(storeDir, "provider-keys.env"), "GREENPT_API_KEY=***\n", { mode: 0o600 });
+    const pickedPath = join(dir, "picked.json");
+    writeFileSync(pickedPath, JSON.stringify(FIXTURE_MODELS, null, 2) + "\n");
+    const outPath = join(dir, "out.json");
+    writeFileSync(outPath, "{}\n");
+    const r = spawnSync("node", [MODULE, "rederive", "--models", pickedPath, "--store-dir", storeDir, "--out", outPath], { encoding: "utf8" });
+    assert.equal(r.status, 1, r.stderr);
+    assert.ok(r.stderr.includes("providers.json"), r.stderr);
+    assert.equal(readFileSync(join(storeDir, "providers.json"), "utf8"), "{ not json\n", "the corrupt store is left for the operator, never silently rewritten");
+    assert.equal(readFileSync(outPath, "utf8"), "{}\n");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});

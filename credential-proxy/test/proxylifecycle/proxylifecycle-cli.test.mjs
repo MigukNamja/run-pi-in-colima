@@ -28,7 +28,7 @@ test("CLI: usage goes to stderr with exit code 2", () => {
   for (const argv of [[], ["nope"], ["--help"]]) {
     const r = runCli(argv[0] ?? "", argv.slice(1));
     assert.equal(r.status, 2);
-    assert.match(r.stderr, /usage: proxylifecycle\.mjs <migrate\|bootstrap\|check\|check-forwards\|validate\|print-config\|smoke\|reap>/);
+    assert.match(r.stderr, /usage: proxylifecycle\.mjs <migrate\|rederive\|bootstrap\|check\|check-forwards\|validate\|print-config\|smoke\|reap>/);
     assert.equal(r.stdout, "");
   }
 });

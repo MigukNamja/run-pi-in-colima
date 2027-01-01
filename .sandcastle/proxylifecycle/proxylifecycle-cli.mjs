@@ -7,7 +7,7 @@ import { loadStore, loadKeys, resolveToHostFlags } from "./proxylifecycle-store.
 import { haproxyConfig } from "./proxylifecycle-config.mjs";
 import { haproxyValidate } from "./proxylifecycle-validate.mjs";
 import { reapOrphans } from "./proxylifecycle-docker.mjs";
-import { migrate } from "./proxylifecycle-migrate.mjs";
+import { migrate, rederive } from "./proxylifecycle-migrate.mjs";
 import { bootstrap } from "./proxylifecycle-bootstrap.mjs";
 import { proxySmoke } from "./proxylifecycle-smoke.mjs";
 import { checkForwards } from "../forwards.mjs";
@@ -35,6 +35,14 @@ function cliMigrate(rest, flag) {
   assert(plan.dryRun === dryRun, "the migration reports the dry-run the caller asked for");
   assert(typeof plan.storeDir === "string" && plan.storeDir.length > 0, `the migration reports the store it acted on (got ${JSON.stringify(plan.storeDir)})`);
   process.stdout.write(`migrate${plan.dryRun ? " (dry-run, nothing written)" : ""}: store ${plan.fresh ? "created" : plan.updatedKeys.length || plan.added.length ? "extended" : "verified"} at ${plan.storeDir}; providers [${plan.providers.join(", ")}]; env keys removed [${plan.removedEnvKeys.join(", ") || "none"}]${plan.added.length ? `; providers added [${plan.added.join(", ")}]` : ""}${plan.updatedKeys.length ? `; store keys updated from the env file [${plan.updatedKeys.join(", ")}]` : ""}; models.json ${plan.modelsRewritten ? "rewritten to proxy mode" : "already proxy mode"}\n`);
+  return 0;
+}
+
+function cliRederive(rest, flag) {
+  const plan = rederive({ modelsPath: flag("models"), storeDir: flag("store-dir"), outPath: flag("out") });
+  assert(typeof plan.storeDir === "string" && plan.storeDir.length > 0, `the rederive reports the store it re-derived (got ${JSON.stringify(plan.storeDir)})`);
+  assert(Array.isArray(plan.providers) && plan.providers.length > 0, `the rederive covers the providers the picked set declares (got ${plan.providers?.length})`);
+  process.stdout.write(`rederive: store re-derived at ${plan.storeDir} from the picked host set; providers [${plan.providers.join(", ")}]; keys preserved [${plan.preservedKeys.join(", ") || "none — every provider is keyless"}]; ${plan.outPath} rewritten to proxy mode\n`);
   return 0;
 }
 
@@ -184,6 +192,7 @@ function cliReap() {
 
 const CLI_RUNNERS = {
   migrate: cliMigrate,
+  rederive: cliRederive,
   bootstrap: cliBootstrap,
   check: cliCheck,
   "print-config": cliPrintConfig,
@@ -197,7 +206,7 @@ export async function runProxylifecycleCli(argv) {
   assert(Array.isArray(argv), `the CLI runs on an argv array (got ${typeof argv})`);
   const [cmd, ...rest] = argv;
   if (!Object.hasOwn(CLI_RUNNERS, cmd)) {
-    process.stderr.write("usage: proxylifecycle.mjs <migrate|bootstrap|check|check-forwards|validate|print-config|smoke|reap> [--models PATH --env PATH | --store-dir DIR] [--dry-run]\n");
+    process.stderr.write("usage: proxylifecycle.mjs <migrate|rederive|bootstrap|check|check-forwards|validate|print-config|smoke|reap> [--models PATH --env PATH --out PATH | --store-dir DIR] [--dry-run]\n");
     return 2;
   }
   const exit = await CLI_RUNNERS[cmd](rest, cliFlagReader(rest));

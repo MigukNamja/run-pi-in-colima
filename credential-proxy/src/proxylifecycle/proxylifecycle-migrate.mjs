@@ -181,3 +181,33 @@ export function migrate(opts = {}) {
   assert(scopedAwayWritten.length === 0, "the written env file carries none of the store's key names");
   return plan;
 }
+
+function resolveRederiveInputs(opts) {
+  assert(typeof opts === "object" && opts !== null, `rederive resolves its inputs from an options object (got ${typeof opts})`);
+  if (!opts.modelsPath || !opts.outPath) throw new ProxyConfigError("rederive needs --models and --out paths — the picked host provider set and the sandbox models file the rewrite lands in");
+  if (opts.outPath === opts.modelsPath) throw new ProxyConfigError(`rederive refuses --out === --models (${JSON.stringify(opts.modelsPath)}) — the picked host set and the sandbox models file are two files, and the rewrite must never overwrite the set it derived from`);
+  const { modelsPath, storeDir, modelsDoc } = readModelsInputs(opts, { command: "rederive", needs: "rederive needs --models and --out paths" });
+  assert(modelsPath === opts.modelsPath, `the rederive reads the picked set it was handed (got ${JSON.stringify(modelsPath)} for ${JSON.stringify(opts.modelsPath)})`);
+  return { modelsPath, storeDir, modelsDoc, outPath: opts.outPath };
+}
+
+export function rederive(opts = {}) {
+  const ctx = resolveRederiveInputs(opts);
+  const old = loadStore(ctx.storeDir);
+  const keys = loadKeys(ctx.storeDir);
+  const store = deriveStoreFromModels(ctx.modelsDoc, { image: old.image, portBase: old.portBase });
+  const missing = Object.entries(store.providers).filter(([, entry]) => entry.apiKeyEnv && !keys[entry.apiKeyEnv]);
+  if (missing.length) {
+    const names = missing.map(([name]) => name).join("', '");
+    const keyNames = missing.map(([, entry]) => entry.apiKeyEnv).join(", ");
+    throw new ProxyConfigError(`provider '${names}' needs a key the store does not hold (${keyNames}) — paste each KEY=value (unquoted) into ${join(ctx.storeDir, "provider-keys.env")} (0600, outside the repo), or re-run bin/bootstrap-store.sh, then re-run; rederive preserves the store's keys and never invents one`);
+  }
+  const proxiedModels = proxyModelsDoc(ctx.modelsDoc, store);
+  writeStore(ctx.storeDir, store, keys);
+  const writtenKeys = loadKeys(ctx.storeDir);
+  assert(Object.keys(keys).every((k) => writtenKeys[k] === keys[k]), `every key the rederive preserved still carries its stored value (preserved ${JSON.stringify(Object.keys(keys))}, written ${JSON.stringify(Object.keys(writtenKeys))})`);
+  const mode = existsSync(ctx.outPath) ? statSync(ctx.outPath).mode & 0o777 : 0o644;
+  writeFileSync(ctx.outPath, JSON.stringify(proxiedModels, null, 2) + "\n", { mode });
+  assert(existsSync(join(ctx.storeDir, "providers.json")), `a rederive leaves the re-derived store on disk (${join(ctx.storeDir, "providers.json")} is missing)`);
+  return { storeDir: ctx.storeDir, outPath: ctx.outPath, providers: Object.keys(store.providers), preservedKeys: Object.keys(keys) };
+}
