@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 
 const BASELINE = ".zanity-baseline.json";
+const TOOLS = "vito/cezar/lib/tools.list";
 
 import { spawnGit } from "./gateexec.mjs";
 
@@ -61,6 +62,44 @@ function countBy(list) {
   for (const e of list) m.set(e.rule, (m.get(e.rule) || 0) + 1);
   assert([...m.keys()].every((rule) => typeof rule === "string" && rule !== ""), `countBy keyed the tally on ${[...m.keys()].filter((rule) => typeof rule !== "string" || rule === "")}, and an entry counted under a key judgeRenames never looks up covers nothing`);
   return m;
+}
+
+function zanityVersion(text) {
+  assert(text === null || text === undefined || typeof text === "string", `zanityVersion reads ${typeof text} as the tools.list text, and a non-text value would make split throw before the zanity row is found`);
+  const line = String(text ?? "").split("\n").find((l) => l.startsWith("zanity|binary|"));
+  const version = line === undefined ? "" : line.split("|")[2] ?? "";
+  assert(typeof version === "string", `zanityVersion answered ${typeof version} for the zanity row's version, and a non-string version would read as a bump for any pair of rows`);
+  return version;
+}
+
+function toolsVersion(staged) {
+  assert(typeof staged === "boolean", `toolsVersion reads ${typeof staged} as the staged flag, and a non-boolean would pick the wrong tree to read the zanity row from`);
+  let version = "";
+  if (staged) {
+    const r = spawnGit(["show", `:${TOOLS}`], { maxBuffer: 1 << 28 });
+    if (r.status === 0) version = zanityVersion(r.stdout);
+  } else if (existsSync(TOOLS)) {
+    version = zanityVersion(readFileSync(TOOLS, "utf8"));
+  }
+  assert(typeof version === "string", `toolsVersion answered ${typeof version} for the judged tree's zanity version, and a non-string would read as a bump for any pair`);
+  return version;
+}
+
+function pinBumped(mergeBase, staged) {
+  assert(typeof mergeBase === "string" && mergeBase !== "", `pinBumped diffs the zanity row against ${JSON.stringify(mergeBase)}, and a missing merge-base would read the judged row as a bump for every range`);
+  const base = spawnGit(["show", `${mergeBase}:${TOOLS}`], { maxBuffer: 1 << 28 });
+  const bumped = zanityVersion(base.status === 0 ? base.stdout : "") !== toolsVersion(staged);
+  assert(typeof bumped === "boolean", `pinBumped answered ${typeof bumped} for the pin-bump decision, and a non-boolean would exempt growth for every range`);
+  return bumped;
+}
+
+function judgeGrowth(added, removed, mergeBase, staged) {
+  assert(Array.isArray(added), `judgeGrowth weighs ${typeof added} as the entries added since the merge-base, and the filter and for-of throw on a non-list before the exemption is decided`);
+  assert(Array.isArray(removed), `judgeGrowth weighs ${typeof removed} as the entries removed since the merge-base, and a non-list would make the renames tally read as nothing`);
+  if (pinBumped(mergeBase, staged)) {
+    return { refused: [], addedHow: "added under the zanity pin-bump exemption" };
+  }
+  return { refused: judgeRenames(added, removed, renames(mergeBase, staged)), addedHow: "added under renames" };
 }
 
 function judgeRenames(added, removed, moves) {
@@ -124,13 +163,13 @@ function main() {
   const afterIds = new Set(after.map((e) => e.id));
   const added = after.filter((e) => !beforeIds.has(e.id));
   const removed = before.filter((e) => !afterIds.has(e.id));
-  const refused = judgeRenames(added, removed, renames(mergeBase, o.staged));
-  assert(Array.isArray(refused), `judgeRenames answered ${typeof refused} as the entries the range refuses, and report reads .length and .slice off it where a non-list writes a header of undefined and exits 1 on a baseline the range only shrank`);
-  if (refused.length > 0) {
-    report(refused);
+  const growth = judgeGrowth(added, removed, mergeBase, o.staged);
+  assert(Array.isArray(growth.refused), `judgeGrowth answered ${typeof growth.refused} as the entries the range refuses, and report reads .length and .slice off it where a non-list writes a header of undefined and exits 1 on a baseline the range only shrank`);
+  if (growth.refused.length > 0) {
+    report(growth.refused);
     return 1;
   }
-  process.stdout.write(`zanity-ratchet: ${after.length} entries, ${added.length} added under renames, ${removed.length} removed against ${mergeBase.slice(0, 8)}\n`);
+  process.stdout.write(`zanity-ratchet: ${after.length} entries, ${added.length} ${growth.addedHow}, ${removed.length} removed against ${mergeBase.slice(0, 8)}\n`);
   return 0;
 }
 
