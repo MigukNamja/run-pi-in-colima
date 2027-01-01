@@ -75,7 +75,7 @@ const byHash = new Map(), byBasename = new Map(), basenameCollisions = new Set()
 candidates
   .map((p) => ({ p, rel: relative(ROOT, p).split(sep).join("/") }))
   .filter(({ rel }) => !excludedRel(rel))
-  .map(({ p, rel }) => ({ p, rel, hash: createHash("sha256").update(readFileSync(p)).digest("hex") }))
+  .map(({ p, rel }) => ({ p, rel, hash: createHash("sha256").update(readFileSync(resolve(ROOT, p))).digest("hex") }))
   .forEach(({ p, rel, hash }) => {
     if (!byHash.has(hash)) byHash.set(hash, rel);
     const base = basename(p);

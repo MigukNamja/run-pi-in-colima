@@ -3668,22 +3668,6 @@
     },
     {
       "path": "harness/lib/v8tolcov.mjs",
-      "line": 78,
-      "column": 82,
-      "severity": "warning",
-      "rule": "parameter-file-path",
-      "message": "Function parameter 'p' flows directly into file access, so absolute paths, parent traversal or symlinks can escape the intended directory.",
-      "fix": "Resolve the path beneath a fixed trusted root and reject absolute paths, parent traversal, virtual device names and symlink escapes before file access.",
-      "matching_total": null,
-      "next_offset": null,
-      "edit_start": null,
-      "edit_end": null,
-      "edit_text": null,
-      "id": "71bde0e91d772b453b741cdb66d6a9175c3127a0e2eec37ef60062bef82005df",
-      "classification": "unchanged"
-    },
-    {
-      "path": "harness/lib/v8tolcov.mjs",
       "line": 103,
       "column": 85,
       "severity": "warning",
@@ -4307,22 +4291,6 @@
       "classification": "unchanged"
     },
     {
-      "path": "vito/cezar-image/src/cezarimage/cezarimage-sources.mjs",
-      "line": 25,
-      "column": 78,
-      "severity": "warning",
-      "rule": "parameter-file-path",
-      "message": "Function parameter 'p' flows directly into file access, so absolute paths, parent traversal or symlinks can escape the intended directory.",
-      "fix": "Resolve the path beneath a fixed trusted root and reject absolute paths, parent traversal, virtual device names and symlink escapes before file access.",
-      "matching_total": null,
-      "next_offset": null,
-      "edit_start": null,
-      "edit_end": null,
-      "edit_text": null,
-      "id": "0368e986b5d8ad819701598e7ff4a49b18aa371c99c56832a7d215c48dcf79dd",
-      "classification": "unchanged"
-    },
-    {
       "path": "vito/cezar-image/test/cezarimage/cezarimage-binary-tool-helpers.mjs",
       "line": 96,
       "column": 13,
@@ -4352,22 +4320,6 @@
       "edit_end": null,
       "edit_text": null,
       "id": "c69a24caca85bc2b44100e1a36c32e69af1a17bc270861af6644db55cc9defcc",
-      "classification": "unchanged"
-    },
-    {
-      "path": "vito/cezar-launch/src/cezarlaunch/cezarlaunch-export.mjs",
-      "line": 22,
-      "column": 107,
-      "severity": "warning",
-      "rule": "parameter-file-path",
-      "message": "Function parameter 'p' flows directly into file access, so absolute paths, parent traversal or symlinks can escape the intended directory.",
-      "fix": "Resolve the path beneath a fixed trusted root and reject absolute paths, parent traversal, virtual device names and symlink escapes before file access.",
-      "matching_total": null,
-      "next_offset": null,
-      "edit_start": null,
-      "edit_end": null,
-      "edit_text": null,
-      "id": "6cc6a1030c92c62bf5478cb8742aeca87dc501698ea749a8c01b24e86052bb0b",
       "classification": "unchanged"
     },
     {

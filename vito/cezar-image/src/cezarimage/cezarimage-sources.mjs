@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -22,7 +22,7 @@ export const SOURCE_FILES = [
   "vito/cezar/md2html.sh",
 ];
 
-export function sourcesDigest({ root = REPO_ROOT, read = (p) => readFileSync(p, "utf8") } = {}) {
+export function sourcesDigest({ root = REPO_ROOT, read = (p) => readFileSync(resolve(root, p), "utf8") } = {}) {
   assert(typeof read === "function", `sourcesDigest hashes ${typeof read}, and every source file is read as text the sha256 folds in SOURCE_FILES order`);
   assert(typeof root === "string", `sourcesDigest walks ${typeof root}, and join(root, name) needs the repo root the source paths hang off`);
   const hash = createHash("sha256");
