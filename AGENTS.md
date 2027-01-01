@@ -45,7 +45,7 @@ Lead with a **plain-language framing** before any options: name the situation in
 
 ## No GitHub Actions
 
-- No workflows or actions directories, no `uses:`/`runs-on:` YAML, no "run in CI" step; the local hooks and `npm run verify` are the floor. Schedule gates locally (#1198-#1200).
+- No workflows or actions directories but the owner-instructed gitleaks mirror (`.github/workflows/secrets.yml`, 2027-01-01); the local hooks and `npm run verify` are the floor.
 - Only an explicit human instruction in a ticket overrules this; `guards/noactions.test.mjs` pins it.
 
 ## Gates and comments — the pointers
