@@ -48,6 +48,7 @@ function fixtureRepo({ host = HOST, env = null, example = null, tuiRef = null, b
   const home = join(dir, "pihome");
   mkdirSync(join(home, ".pi", "agent"), { recursive: true });
   writeFileSync(join(home, ".pi", "agent", "models.json"), JSON.stringify(host, null, 2) + "\n");
+  writeFileSync(join(home, ".pi", "agent", "settings.json"), JSON.stringify({ defaultProvider: "greenpt", defaultModel: "glm-5.3-flash" }) + "\n");
   mkdirSync(join(dir, ".sandcastle"), { recursive: true });
   copyProxyFamily(join(dir, ".sandcastle"));
   writeSandboxFiles(dir, { env, example, tuiRef, baseline });

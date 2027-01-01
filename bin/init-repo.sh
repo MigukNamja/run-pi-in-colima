@@ -9,7 +9,7 @@ have() { command -v "$1" >/dev/null 2>&1; }
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/verdicts.sh" || { printf '%s\n' "ERROR: missing $SCRIPT_DIR/lib/verdicts.sh — re-pull (git pull) or re-clone, then re-run bin/init-repo.sh." >&2; exit 1; }
 usage() { cat "$SCRIPT_DIR/lib/initrepolib/usage.txt"; }
-MODEL="glm-5.3-flash"
+MODEL=""
 MODEL_EXPLICIT=0
 THINKING="medium"
 TEMPLATE=""

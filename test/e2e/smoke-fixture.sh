@@ -13,6 +13,12 @@ cat > "$SMOKE_HOME/.pi/agent/models.json" <<'JSON'
   }
 }
 JSON
+cat > "$SMOKE_HOME/.pi/agent/settings.json" <<'JSON'
+{
+  "defaultProvider": "greenpt",
+  "defaultModel": "glm-5.3-flash"
+}
+JSON
 git config --file "$SMOKE_HOME/.gitconfig" user.email e2e-smoke@example.invalid
 git config --file "$SMOKE_HOME/.gitconfig" user.name "E2E Smoke"
 

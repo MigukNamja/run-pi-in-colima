@@ -21,7 +21,10 @@ Options:
   --model <ref>           provider/id (or a bare id unique to one copied
                           provider) — resolved and validated against the
                           copied set at install time (#92)
-                          (default: glm-5.3-flash — refused if the set lacks it)
+                          (default: derived from the host pi config —
+                          settings.json defaultProvider/defaultModel — the
+                          run refuses if none is derivable or the copied
+                          set lacks it)
   --thinking <level>      thinking level                  (default: medium;
                           off|minimal|low|medium|high|xhigh|max)
   --issue-tracker <name>  AFK slice tracker passed to stock init
