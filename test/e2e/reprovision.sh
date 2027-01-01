@@ -93,8 +93,8 @@ if ! cmp -s "$SNAP/env-with-canary" "$ENVF"; then
   fail "byte-contract violated: .sandcastle/.env"
 fi
 if [[ -f "$E2E_PROXY_STORE_DIR/providers.json" ]]; then
-  grep -q 'preserved — the credential-proxy store is live' "$LOG" \
-    || { show_tail 20; fail "the re-provisioning report does not show models.json preserved under the live credential-proxy store — the migration would be silently undone (full log: $LOG)"; }
+  grep -q 're-synced — the credential-proxy store is live' "$LOG" \
+    || { show_tail 20; fail "the re-provisioning report does not show models.json re-synced under the live credential-proxy store — the store re-derivation would be silently skipped (full log: $LOG)"; }
   grep -q 'proxy mode: provider values live in the store' "$LOG" \
     || { show_tail 20; fail "the installer's key gate did not report proxy mode — 5/6 must pass in proxy mode, not by falling through to the legacy path (full log: $LOG)"; }
 else

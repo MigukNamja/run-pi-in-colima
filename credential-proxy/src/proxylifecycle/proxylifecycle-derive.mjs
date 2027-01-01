@@ -63,6 +63,17 @@ function refuseProxyAliasHost(name, host) {
   throw new ProxyConfigError(`provider '${name}' baseUrl already points at the proxy (${NETWORK_ALIAS}) — models.json is already migrated; restore the original baseUrl or delete the store and re-derive from a pre-migration models.json`);
 }
 
+export function proxyShapeHost(baseUrl) {
+  assert(typeof baseUrl === "string" || baseUrl === undefined || baseUrl === null, "the shape probe judges a base URL string or an absent one");
+  try {
+    const host = new URL(baseUrl ?? "").hostname;
+    assert(host === host.toLowerCase(), "a parsed proxy-shape host is lower-cased");
+    return host;
+  } catch {
+    return "";
+  }
+}
+
 function providerApiKeyEnv(name, p) {
   assert(typeof name === "string" && name.length > 0, `the apiKey derivation names a provider (got ${JSON.stringify(name)})`);
   assert(p !== null && typeof p === "object", `the apiKey derivation reads a provider entry (provider '${name}' got ${JSON.stringify(p)})`);

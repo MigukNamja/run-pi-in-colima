@@ -37,6 +37,14 @@ modelsfile_phase_finish() {
   modelsfile_untrack
 }
 
+modelsfile_resync() {
+  node "$MODELSFILE_DIR/../../credential-proxy/src/proxylifecycle/proxylifecycle-resync.mjs" \
+    --models "$MODELS_FILE.new" --store-dir "$(env_proxy_store_dir)" \
+    || { rm -f "$MODELS_FILE.new"; die "re-sync failed — the store was not re-derived + $MODELS_FILE was not rewritten (see the error above)"; }
+  mv "$MODELS_FILE.new" "$MODELS_FILE"
+  info "$MODELS_FILE re-synced — the credential-proxy store is live; the store was re-derived from the host config + $MODELS_FILE rewritten to proxy mode (the store's keys were preserved)."
+}
+
 phase_models_file() {
 modelsfile_gate() {
   local GATE_VIOLS
@@ -48,15 +56,15 @@ $GATE_VIOLS"
   fi
   }
 MODELS_FILE=".sandcastle/models.json"
+pk_translate "$MODELS_SRC" "$MODELS_FILE.new" \
+  || { rm -f "$MODELS_FILE.new"; die "provider translation failed on $MODELS_SRC (unreadable or not JSON)"; }
+jq '{providers: .providers}' "$MODELS_FILE.new" > "$MODELS_FILE.new.picked" \
+  || { rm -f "$MODELS_FILE.new" "$MODELS_FILE.new.picked"; die "models.json extraction failed — $MODELS_SRC lost its providers object?"; }
+mv "$MODELS_FILE.new.picked" "$MODELS_FILE.new"
+modelsfile_gate
 if env_proxy_store_live; then
-  info "$MODELS_FILE preserved — the credential-proxy store is live; the migration owns this file and the host config was not copied. Provider or model changes reach the sandbox by re-running bin/migrate-proxy-stage1.sh."
+  modelsfile_resync
 else
-  pk_translate "$MODELS_SRC" "$MODELS_FILE.new" \
-    || { rm -f "$MODELS_FILE.new"; die "provider translation failed on $MODELS_SRC (unreadable or not JSON)"; }
-  jq '{providers: .providers}' "$MODELS_FILE.new" > "$MODELS_FILE.new.picked" \
-    || { rm -f "$MODELS_FILE.new" "$MODELS_FILE.new.picked"; die "models.json extraction failed — $MODELS_SRC lost its providers object?"; }
-  mv "$MODELS_FILE.new.picked" "$MODELS_FILE.new"
-  modelsfile_gate
   pk_report "$MODELS_FILE" "$MODELS_FILE.new" \
     || { rm -f "$MODELS_FILE.new"; die "re-provisioning report failed on $MODELS_FILE.new"; }
   if [[ "$PK_REPORT_WRITE" == "1" ]]; then

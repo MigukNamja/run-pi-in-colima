@@ -95,3 +95,13 @@ description = "upstream's api client test fixture key"
 paths = ['''^vito/front-end/src/api/client\.test\.ts$''']
 regexes = ['''0190f5d6-1c2b-7a3d-8e4f-5a6b7c8d9e0f''']
 condition = "AND"
+
+# The resync test's stale-store fixture (#2307): SPLASH_M5NANO_API_KEY is an
+# apiKeyEnv field name and SPLASH_API_KEY=sk-splash is a dummy key=value line —
+# both inert, but the generic-api-key rule misreads the key shapes. Scoped to
+# this file only; the literals are the point (they prove resync preserves keys).
+[[allowlists]]
+description = "proxylifecycle resync stale-store dummy keys (#2307)"
+paths = ['''^credential-proxy/test/proxylifecycle/proxylifecycle-resync\.test\.mjs$''']
+regexes = ['''SPLASH_M5NANO_API_KEY''', '''SPLASH_API_KEY=sk-splash''']
+condition = "AND"

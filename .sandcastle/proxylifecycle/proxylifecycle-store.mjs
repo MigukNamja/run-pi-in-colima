@@ -183,7 +183,7 @@ export function writeStore(storeDir, store, keys) {
   writePrivateFile(join(storeDir, "providers.json"), JSON.stringify(store, null, 2) + "\n");
 }
 
-function writePrivateFile(file, text) {
+export function writePrivateFile(file, text) {
   assert(typeof text === "string", `the private write carries the file's text, got ${typeof text}`);
   const tmp = `${file}.${process.pid}.tmp`;
   try {
