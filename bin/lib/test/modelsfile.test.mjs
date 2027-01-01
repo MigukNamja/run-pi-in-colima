@@ -149,15 +149,27 @@ test("#130: legacy .sandcastle/greenpt-models.json migrates (removed, with the r
   }
 });
 
-test("#334 run-4: the store is live — phase_models_file preserves the migrated models.json, writes nothing", () => {
+test("#334 run-4: the store is live — phase_models_file re-syncs the store and rewrites models.json to proxy mode", () => {
+  const repo = fixtureRepo({ baseline: true });
+  mkdirSync(join(repo, "live-store"), { recursive: true });
+  writeFileSync(join(repo, "live-store", "providers.json"), JSON.stringify({ version: 1, providers: { greenpt: { upstream: "https://api.greenpt.invalid/v1", port: 18434, apiKeyEnv: "GREENPT_API_KEY" } } }, null, 2) + "\n", { mode: 0o600 });
+  writeFileSync(join(repo, "live-store", "provider-keys.env"), "GREENPT_API_KEY=sk-greenpt\nLOOP_API_KEY=sk-loop\nLL_API_KEY=sk-ll\n", { mode: 0o600 });
+  const { r } = runPhase(repo, { store: "live-store" });
+  assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
+  assert.match(r.stdout, /re-synced/, "the named re-sync line (reprovision 4/4 greps it)");
+  const doc = JSON.parse(readFileSync(join(repo, ".sandcastle", "models.json"), "utf8"));
+  assert.ok(doc.providers.greenpt, "the re-synced models.json carries the providers");
+  assert.ok(!existsSync(join(repo, ".sandcastle", "models.json.new")), "no pending copy");
+});
+
+test("#334 run-4: the store is live but declares zero providers — the resync refuses and writes nothing", () => {
   const repo = fixtureRepo({ baseline: true });
   mkdirSync(join(repo, "live-store"), { recursive: true });
   writeFileSync(join(repo, "live-store", "providers.json"), JSON.stringify({ version: 1, providers: {} }));
   const before = readFileSync(join(repo, ".sandcastle", "models.json"), "utf8");
   const { r } = runPhase(repo, { store: "live-store" });
-  assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
-  assert.match(r.stdout, /preserved — the credential-proxy store is live/, "the named preserve line (reprovision 4/4 greps it)");
-  assert.match(r.stdout, /bin\/migrate-proxy-stage1\.sh/, "the line routes host-config changes to the migration");
-  assert.equal(readFileSync(join(repo, ".sandcastle", "models.json"), "utf8"), before, "byte-identical — the migration is not undone");
-  assert.ok(!existsSync(join(repo, ".sandcastle", "models.json.new")), "no pending copy");
+  assert.notEqual(r.status, 0, "an empty-provider store must refuse");
+  assert.match(r.stderr, /zero providers/, "the empty store is named");
+  assert.equal(readFileSync(join(repo, ".sandcastle", "models.json"), "utf8"), before, "the models.json is untouched on refusal");
+  assert.ok(!existsSync(join(repo, ".sandcastle", "models.json.new")), "no pending copy survives a refusal");
 });

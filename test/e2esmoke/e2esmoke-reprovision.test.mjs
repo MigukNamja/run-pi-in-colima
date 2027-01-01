@@ -28,8 +28,8 @@ test("the re-provision scenario asserts the full idempotency byte-contract", () 
     "the legacy branch of the re-provisioning report still expects the collapsed unchanged line",
   );
   assert.ok(
-    s.includes("preserved — the credential-proxy store is live") && s.includes("proxy mode: provider values live in the store"),
-    "the proxy branch of the re-provisioning report expects models.json preserved + the installer's proxy-mode line — 5/6 must pass in proxy mode, not by legacy fall-through",
+    s.includes("re-synced — the credential-proxy store is live") && s.includes("proxy mode: provider values live in the store"),
+    "the proxy branch of the re-provisioning report expects models.json re-synced + the installer's proxy-mode line — 5/6 must pass in proxy mode, not by legacy fall-through",
   );
   assert.match(s, /is up to date — skipping build/, "both image builds must be skipped on re-provision (log-asserted)");
   assert.match(s, /E2E REPROVISION: PASS — idempotent re-provision/, "a named pass line in the smoke's house style");

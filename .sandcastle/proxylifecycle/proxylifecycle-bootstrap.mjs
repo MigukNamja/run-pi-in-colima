@@ -2,19 +2,8 @@ import assert from "node:assert";
 import { existsSync, readFileSync, writeFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { NETWORK_ALIAS, ProxyConfigError, parseEnvText, resolveStoreDir } from "./proxylifecycle-shared.mjs";
-import { deriveStoreFromModels, proxyModelsDoc, readModelsInputs, requireProvidersMap } from "./proxylifecycle-derive.mjs";
+import { deriveStoreFromModels, proxyModelsDoc, proxyShapeHost, readModelsInputs, requireProvidersMap } from "./proxylifecycle-derive.mjs";
 import { writeStore, storeEnvKeyNames } from "./proxylifecycle-store.mjs";
-
-function proxyShapeHost(baseUrl) {
-  assert(typeof baseUrl === "string" || baseUrl === undefined || baseUrl === null, "the shape probe judges a base URL string or an absent one");
-  try {
-    const host = new URL(baseUrl ?? "").hostname;
-    assert(host === host.toLowerCase(), "a parsed proxy-shape host is lower-cased");
-    return host;
-  } catch {
-    return "";
-  }
-}
 
 function resolveBootstrapInputs(opts) {
   const { modelsPath, storeDir, modelsDoc, storeFile } = readModelsInputs(opts, {

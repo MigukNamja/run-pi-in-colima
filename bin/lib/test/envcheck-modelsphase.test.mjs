@@ -6,9 +6,8 @@ import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { KEYGATE, KEYGATE_PRELUDE, runKeyGatePhase, runLib, withProxyFixture } from "./envcheck-helpers.mjs";
 
-test("#334 run-4: phase_models_file preserves a proxy-shaped models.json when the store is live — the migration owns the file", () => {
+test("#334 run-4: phase_models_file re-syncs a live store and rewrites models.json to proxy mode", () => {
   withProxyFixture(({ repo, staged, home }) => {
-    const before = readFileSync(staged, "utf8");
     const r = spawnSync("bash", ["-c", [
       KEYGATE_PRELUDE,
       `source ${JSON.stringify(resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "modelsfile.sh"))} || exit 9`,
@@ -18,8 +17,9 @@ test("#334 run-4: phase_models_file preserves a proxy-shaped models.json when th
       "phase_models_file",
     ].join("\n"), "run"], { encoding: "utf8", env: { ...process.env, RPI_PROXY_STORE_DIR: join(home, ".sandcastle-secrets") } });
     assert.equal(r.status, 0, `phase_models_file failed: ${r.stderr}`);
-    assert.match(r.stdout, /preserved — the credential-proxy store is live/, "the preserve line is named (reprovision 4/4 greps it)");
-    assert.equal(readFileSync(staged, "utf8"), before, "the staged proxy-shaped models.json is byte-identical — the migration is not undone");
+    assert.match(r.stdout, /re-synced — the credential-proxy store is live/, "the re-sync line is named (reprovision 4/4 greps it)");
+    const doc = JSON.parse(readFileSync(staged, "utf8"));
+    assert.ok(doc.providers.greenpt, "the re-synced models.json carries the provider set");
     assert.ok(!existsSync(join(repo, ".sandcastle", "models.json.new")), "no pending copy is left behind");
   });
 });
@@ -60,10 +60,10 @@ test("#334/#357 the store branch is the only gate, and the store-live checks liv
   assert.ok(!keygate.includes(".env.example"), "#357: the key-gate phase never writes a credential template");
 });
 
-test("#334/#357 modelsfile branches on the same trigger and preserves a live store", () => {
+test("#334/#357 modelsfile branches on the same trigger and re-syncs a live store", () => {
   const modelsfile = readFileSync(resolve(import.meta.dirname, "..", "..", "..", "bin", "lib", "modelsfile.sh"), "utf8");
   assert.match(modelsfile, /if env_proxy_store_live; then/, "phase_models_file branches on the same store-presence trigger");
-  assert.match(modelsfile, /preserved — the credential-proxy store is live/, "the preserve line is pinned (reprovision 4/4 greps it)");
+  assert.match(modelsfile, /re-synced — the credential-proxy store is live/, "the re-sync line is pinned (reprovision 4/4 greps it)");
 });
 
 test("#334/#357 the reprovision scenario hands the store over and fails fast without it", () => {
