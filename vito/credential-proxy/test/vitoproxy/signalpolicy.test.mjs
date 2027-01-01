@@ -1,16 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
 import { RUN_SIGNAL_POLICY } from "../../src/vitoproxy/vitoproxy-run.mjs";
 import { armSignalPolicy } from "../../../../afk-run/src/signalpolicy.mjs";
-
-const fakeProc = () => {
-  const p = new EventEmitter();
-  p.pid = 4242;
-  p.killed = [];
-  p.kill = (pid, sig) => p.killed.push([pid, sig]);
-  return p;
-};
+import { fakeSignalTarget } from "../../../../harness/lib/fakesignaltarget.mjs";
 
 test("#1410 the vitoproxy run arm declares its table row: INT/TERM/HUP, disarm, always re-raise", () => {
   assert.deepEqual(RUN_SIGNAL_POLICY, {
@@ -24,7 +16,7 @@ test("#1410 the vitoproxy run arm declares its table row: INT/TERM/HUP, disarm, 
 });
 
 test("#1410 the run row composes through the engine: one cleanup, disarmed, re-raised on the injected proc — even on a bare emit", () => {
-  const proc = fakeProc();
+  const proc = fakeSignalTarget(4242);
   let cleaned = 0;
   armSignalPolicy({ ...RUN_SIGNAL_POLICY, steps: [() => cleaned++], target: proc });
   for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) assert.equal(proc.listenerCount(sig), 1, sig);

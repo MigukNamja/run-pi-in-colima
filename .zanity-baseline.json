@@ -48,7 +48,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "07f292f46c5deb53afc49d270b5ed54268a1f6910848bfc758833e3fbb10a78f",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": ".github/scripts/suite-caps.mjs",
@@ -64,7 +64,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "0f21b06614ee0149a253a1f692022734f18367abe995ee95ed2c97d2eb150890",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": ".github/scripts/suite-caps.mjs",
@@ -80,7 +80,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "e6ed2df02e1a604edace6c230b7052d1271912f467f0aa596fed73ab83bd2658",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": ".github/scripts/suite-log-verdict.sh",
@@ -128,7 +128,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "6dcf390f33ba69988143a4a7f6e7927878d549a18562f3ee90befc92e104cb32",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": ".github/scripts/test/pushconfig.test.mjs",
@@ -144,7 +144,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "feaaeaa79fdb901b0c7ebd29b6815305e3f6d2ae04e74fb31b6af3431f6f0609",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": ".github/scripts/test/pushconfig.test.mjs",
@@ -160,7 +160,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "de62c06921609a59b3276e3d93c403a3742e98d7344b7827c57fa9b3c8c8f6b7",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": ".github/scripts/test/pushgate/pushgate-fixtures.mjs",
@@ -176,7 +176,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "080c5af5df0e0e31864edcf1823ab3927eec558d444e37cd89f88d63a6a14949",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": ".github/scripts/test/reachability/reachability-mirror.test.mjs",
@@ -192,7 +192,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "8a474afd4db80d030fc79ea70fc3ff8c6aa06966d721b94b3f63ba0114294f7b",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": ".github/scripts/test/repoenvsuicide.test.mjs",
@@ -208,7 +208,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "791c5b001e1de5696d6cdd0f7cecb8773a5130bcb74cd98fec41f72f9b59d4a9",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": ".github/scripts/test/repoenvsuicide.test.mjs",
@@ -224,7 +224,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "53c8b58817940b009e465cf293c8675a7e9f42628290f56e7133bb3e54a6e459",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": ".github/scripts/test/repoenvsuicide.test.mjs",
@@ -240,7 +240,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "bba00127aa4de5d9b8c77bf4a1dc54ed26bfa6fd36e57128248ae68aa7d1927d",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": ".github/scripts/test/verifylocal-depsguards.test.mjs",
@@ -256,7 +256,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "8205d89e60cd7106ab8b7d452eb2b3ad581a83b6f69d29ea3d1044be908a77ed",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": ".github/scripts/test/verifylocal-depswatchdog.test.mjs",
@@ -272,7 +272,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "6a866facc0d60e9b7effbaf556ad53b6768704968de96ec616a8dfa895a0c56c",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": ".github/scripts/test/verifylocal-helpers.mjs",
@@ -288,7 +288,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "c600e3d216bafadb718bf79ceae910f6921cca09acff4e0ee267cbb6227af38e",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": ".github/scripts/test/verifylocal-orchestration.test.mjs",
@@ -304,7 +304,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "0a15f09fffa911dae7b8bbc0c2abe568e28ffba1ee7e441dcd4a04964ea08e4f",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": ".github/scripts/test/verifylocal-orchestration.test.mjs",
@@ -320,7 +320,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "53e950e8784bcda7fe018b0dc75e88f70818d1bed04d6f6ad7f82746a6406cdf",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": ".github/scripts/test/verifylocal-orchestration.test.mjs",
@@ -336,7 +336,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "aab7a2c6e03795171b57f478efde1b8712614a107af47a74d653c2d59712e31b",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": ".github/scripts/test/verifylocal-zanity.test.mjs",
@@ -352,7 +352,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "7f939eae4f359739f6a1abe1631a86da18baff703aff443210ebc0551eddefdb",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/src/afkq/afkq-baselinerecord.mjs",
@@ -385,38 +385,6 @@
       "edit_text": null,
       "id": "6fd762af502ea49e2c0c20bbf06591e8825765a95d24c2787cba104968d1cfe6",
       "classification": "unchanged"
-    },
-    {
-      "path": "afk-run/src/afkq/afkq-phases-baseline.mjs",
-      "line": 38,
-      "column": 69,
-      "severity": "warning",
-      "rule": "dead-parameter",
-      "message": "'baseline' is a parameter of 'repairRedProbe' that its body never uses, so every caller passes a value for nothing.",
-      "fix": "Remove 'baseline' from 'repairRedProbe' and its argument from the 1 call to 'repairRedProbe' in this file, and from any in other files; if the body was meant to use 'baseline', that is the bug to fix instead.",
-      "matching_total": null,
-      "next_offset": null,
-      "edit_start": null,
-      "edit_end": null,
-      "edit_text": null,
-      "id": "c92f9bd546250644104c738ec93c78d20a72791422889c3570bad72eb7741732",
-      "classification": "new"
-    },
-    {
-      "path": "afk-run/src/afkq/afkq-phases-candidate.mjs",
-      "line": 51,
-      "column": 119,
-      "severity": "warning",
-      "rule": "dead-parameter",
-      "message": "'out' is a parameter of 'candidatePhase' that its body never uses, so every caller passes a value for nothing.",
-      "fix": "Remove 'out' from 'candidatePhase', and its argument from the calls to 'candidatePhase' in other files; if the body was meant to use 'out', that is the bug to fix instead.",
-      "matching_total": null,
-      "next_offset": null,
-      "edit_start": null,
-      "edit_end": null,
-      "edit_text": null,
-      "id": "aff27f21687a970b4c9adb844ea5a9d36d242b73a10844b8982f4b0e47b42b41",
-      "classification": "new"
     },
     {
       "path": "afk-run/src/afkq/afkq-proberefusal.mjs",
@@ -515,22 +483,6 @@
       "classification": "unchanged"
     },
     {
-      "path": "afk-run/src/afksync/afksync-wholetree.mjs",
-      "line": 53,
-      "column": 63,
-      "severity": "warning",
-      "rule": "dead-parameter",
-      "message": "'hostBranch' is a parameter of 'reuseCaptureTopUp' that its body never uses, so every caller passes a value for nothing.",
-      "fix": "Remove 'hostBranch' from 'reuseCaptureTopUp' and its argument from the 2 calls to 'reuseCaptureTopUp' in this file, and from any in other files; if the body was meant to use 'hostBranch', that is the bug to fix instead.",
-      "matching_total": null,
-      "next_offset": null,
-      "edit_start": null,
-      "edit_end": null,
-      "edit_text": null,
-      "id": "c0540e52e732db93db9813cd435fb37b15efa23c350333eaa31e55f529e2a981",
-      "classification": "new"
-    },
-    {
       "path": "afk-run/src/watchdogproc.mjs",
       "line": 71,
       "column": 25,
@@ -576,7 +528,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "9286029ed95ea4116d33d2e195d7af84a9cb7a0bc283abce0b7895c47febbcc5",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afkqueue/afkqueue-candidate.mjs",
@@ -592,7 +544,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "641ac93c3ddd97fa097c7d81c6ea1c20d59a0b08c01f9307c8981ae7d12bdfe0",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afkqueue/afkqueue-declaredgates.test.mjs",
@@ -608,7 +560,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "147950667a218be1144312f4f7959960f279af66938a1658234b127664ff59fe",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afkqueue/afkqueue-declaredgates.test.mjs",
@@ -624,7 +576,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "e2935016ee4dc206d23d0299921a348d34df7b167f30deafdb4a13c888ad6f7d",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afkqueue/afkqueue-deepgate.test.mjs",
@@ -640,7 +592,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "dd0b4e61be5944b63474527652b9cb417318b44a1fa44acf68578eca1a52e15b",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afkqueue/afkqueue-parkbudget.test.mjs",
@@ -656,7 +608,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "e5ce2c5e181c57426f04140bbf86bde6aecddb394638ed5285832521a496714a",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afkqueue/afkqueue-parkedland.test.mjs",
@@ -672,7 +624,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "bfebcbfbc4b09e71fb9bdc4996288ea7d2a2aa7616f4e28e1468df314c7ecebe",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afkqueue/afkqueue-parkedland.test.mjs",
@@ -688,7 +640,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "b5632eaf99ae8b55a2abed824a095df5a9a269e4a992d0665b6ea41fe410084c",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afkqueue/afkqueue-parkguard.test.mjs",
@@ -704,7 +656,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "e24dfb8c349cc6f07e55daa6a8d216da15eca7aa907ea731d228dc0c1c63fd24",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afkqueue/afkqueue-probe.mjs",
@@ -720,7 +672,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "d55c569083465928a84392b567402bf4629048baa637dfe0092a85d4043d96c7",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afkqueue/afkqueue-strandbase.test.mjs",
@@ -736,7 +688,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "86bbb41266f9e6e7401921277f20cbcf46d8fe341bfb55848db7fefb55ef29ed",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afksync/afksync-installcache.test.mjs",
@@ -752,7 +704,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "36bcb6bdcdc7916939d16578c3a8f3c263c00b0410a8f6c58021f87d81d20c2e",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afksync/afksync-installcache.test.mjs",
@@ -768,7 +720,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "a76f16de809a051a8884ceb77b1b362199f2e86d322c5e685978c4997912f26c",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afksync/afksync-linewidth.test.mjs",
@@ -784,7 +736,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "694f919f5874de91286f8b9fd3987b6b20462a6171f5d6c477705d9485465584",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afksyncrunner/afksyncrunner-funnel.test.mjs",
@@ -800,7 +752,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "c407701c1a8d630969eb3f6e36756fd4d8e96f63a5670a00832d83caaef2ff35",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afksyncrunner/afksyncrunner-install.test.mjs",
@@ -816,7 +768,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "098fd2cca27cd14e4047a8a9178ca7902646e78011bb46c0b69b922e7cdd62ad",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afksyncrunner/afksyncrunner-install.test.mjs",
@@ -832,7 +784,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "2804198bac1e0af867c22318d84a796c204bba282a20e9d81cf67c27d5b46a41",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afksyncrunner/afksyncrunner-install.test.mjs",
@@ -848,7 +800,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "23b254cebdb6cacaa02f766c2f394e3bc8ade1da8ff7d7ac21707a0c53b61293",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afksyncrunner/afksyncrunner-kit.mjs",
@@ -864,7 +816,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "85cc7920dc8d0c3f2d2b22e8c331898460e47dde0b4a6196e7230bfe2b9dc21d",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afksyncrunner/afksyncrunner-kit2.mjs",
@@ -880,7 +832,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "a986cd2d28d8447a5e1c726dc92e2e8a4f14f7635792dadf6314fae6933da95d",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afksyncrunner/afksyncrunner-lostrace.test.mjs",
@@ -896,7 +848,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "2940822ffa7734c1614b73b54b6ce89ce504184e0cc539e8fe86887ae3f8b5e9",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afksyncrunner/afksyncrunner-lostrace.test.mjs",
@@ -912,7 +864,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "cf54fc6d32cae220a9f2c6f3ef358229999d4e84ed445ae8bfdaeb60eec9e40f",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afksyncrunner/afksyncrunner-rebase.test.mjs",
@@ -928,7 +880,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "a72f4b4bdbf8b35acd32919307cf8b73e37b71753dce9cc00798f216d4063e42",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afksyncrunner/afksyncrunner-rebase.test.mjs",
@@ -944,7 +896,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "ec5604edd98cb0cc0405daea88ed6af61104963c17702665017937e501cc353a",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afksyncrunner/afksyncrunner-stalepass.test.mjs",
@@ -960,7 +912,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "49155d69a4754ed3b27f487c9c188cbf7cdb39b78b39b39d8f947de0c89b3659",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afksyncrunner/afksyncrunner-stalepass.test.mjs",
@@ -976,7 +928,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "a42e03d941f2e83038f14a8374d1c42beadb700510f5998b0d46c99d402c486f",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afksyncrunner/afksyncrunner-stalepass.test.mjs",
@@ -992,7 +944,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "57f4260c7f2112cd2dd3b4f6e4619ed509ae6cd1897b208dd5cd459cdae85b24",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afksyncrunner/afksyncrunner-stalepass.test.mjs",
@@ -1008,7 +960,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "c22ebeaec34a7d426927f7f4b301fb5b056cb814855cbdbe25fec856e2cdfc74",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afksyncrunner/afksyncrunner-timeout.test.mjs",
@@ -1024,7 +976,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "0dc57c09fae02221f1c316cb6f6de97eb01072502969a1ac8b0e7f849d4ffca7",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afksyncrunner/afksyncrunner-timeout.test.mjs",
@@ -1040,7 +992,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "90adbe61e7adef9412e1cb0c48d0db2bbc321c20d86a0b8b190bf94f8bde6946",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afksyncrunner/afksyncrunner-timeouttable.test.mjs",
@@ -1056,7 +1008,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "4d7a33ca47a9eaa07a1a7c56dd58f586235a1df0dbc978f85078cc6fa5c293f9",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afksyncrunner/afksyncrunner-timeouttable.test.mjs",
@@ -1072,7 +1024,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "9bdd5883cc3b5ed99d592deefa816f8e5e48f86c8efde00d7e7164eb15d2583e",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afksyncrunner/afksyncrunner-timeouttable.test.mjs",
@@ -1088,7 +1040,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "f947746db5a5d723ac23538ee74d244c9656bee733f8e195faf311edfd706f7a",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/afksyncrunner/afksyncrunner-topup.test.mjs",
@@ -1104,7 +1056,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "b5967671180b20f53d85da354a01705bfd9cbfe652b6c3fb2fd61986004d2d19",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "afk-run/test/watchdog/afkwatchdogB-capture.test.mjs",
@@ -1120,7 +1072,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "fc822960c3370610babbfe355870cd07c930ae3f898ed9d6ecfee7336e985f46",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/init-repo.sh",
@@ -1200,7 +1152,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "5b776309bcb378d185bd09c15d34e3f7640ade9a82e4a33df5819e67d3c3d5d3",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/image/test/interactivebuild/interactivebuild-failure.test.mjs",
@@ -1216,7 +1168,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "517004d3233c94c2384921f05ba3879d91ea6ebb3f88abb9cc95e62e996008d0",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/image/test/interactivebuild/interactivebuild-helpers.mjs",
@@ -1232,7 +1184,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "315d1056b566ea56e0eb6aeb64244506946c0a2837f9a679a9749bcc79617905",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/image/test/pimirror/pimirror-helpers.mjs",
@@ -1248,7 +1200,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "e74d577d3d131c9545dfb6a621e94e626be090d50b780184a09c19f7da9e9167",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/image/test/pimirror/pimirror-helpers.mjs",
@@ -1264,7 +1216,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "ace70fb5bd440b7ba96a58a33f8b840aff1de5970770e8fa8e4a8ccd0a4383c4",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/image/test/pimirror/pimirror-stampmove.test.mjs",
@@ -1280,7 +1232,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "a429f5b0a292948018d7126bf94321850dd78498856347b90bc9fb74bf414dbd",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/image/test/pimirror/pimirror-stampship.test.mjs",
@@ -1296,7 +1248,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "10e7bb96e520f72a3c543863761d9a0f03359d36f3c62b1d3f3a4ae4c5b94e92",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/slice/shipmanifest.sh",
@@ -1344,7 +1296,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "bfda52e37b21ab37aff8d9aca78d97ae3b0e80134d0cde2312df7d5698698687",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/slice/tpl/test/dockerfetch-render.mjs",
@@ -1360,7 +1312,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "cefdb804d837494b58b0148d55601e90b45f91ce69f45c8199506dcc210d3b2e",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/slice/tpl/test/safecurl.test.mjs",
@@ -1376,7 +1328,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "cbda3b418bb0033c89bcfb0b7e38c0a5bdb4d8f924db24aa762ed09cd47ff1c5",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/slice/tpl/test/safecurl.test.mjs",
@@ -1392,7 +1344,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "783eb4dc22bcbc95b260eccd837b3a5547b355ab820cac70f6df6d92d2cd4c59",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/slice/tpl/test/safecurl.test.mjs",
@@ -1408,7 +1360,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "8d937fd359076c3e6ede04724fd40bffb1410f085cd788c6f8017183f31ebe2d",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/slice/tpl/test/safecurl.test.mjs",
@@ -1424,7 +1376,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "46999f367aaf561714af45bfc1789c4da224d626fcc683e68c7f8d830c49b3bd",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/afklog/afklog-latetitle.test.mjs",
@@ -1440,7 +1392,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "b5d93a470d2d0a9018d1c6aa9bdbe6b2b98d42371211a16b4d7c4eca374421f2",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/afklogrotate.test.mjs",
@@ -1456,7 +1408,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "06496d2caab498a983b2d974a11e99ac9ba0ee9148160d2d97e26be46278ac69",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/afklogrotate.test.mjs",
@@ -1472,7 +1424,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "e8d6f19074a5a11877941ce8d9225153762e454868d250141c9ab52ba47dfa00",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/afkmark.test.mjs",
@@ -1488,7 +1440,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "871ee00765e2bdf84df342024ab78d90e23211b773784cff2612d3d9fbf71445",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/afkpostrun.test.mjs",
@@ -1504,7 +1456,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "b5f0accf904cf7c8dab70108430f43ed7bdf4407a77b1705dd0f720e4cb04b3a",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/afkreport/afkreport-helpers.mjs",
@@ -1520,7 +1472,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "2fa24e6e51c7aa286a4f196a83d4eea3550bcdd8190e43b39a4b61566960634b",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/afkslicebuild.test.mjs",
@@ -1536,7 +1488,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "f7f52cd4df98fde9a9ce54c949e512eea14121158102548391968d3719f7f281",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/afkslicebuild.test.mjs",
@@ -1552,7 +1504,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "7952cb12ad2bbea45372fa600aaeeca6dcf3608a215fee6f9107b3b816d0429a",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/afkslicedockerfile.test.mjs",
@@ -1568,7 +1520,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "f9ffb3a80e533e0dee46fa31d6b23a9d828908e6cf05540c9e2c676db7ce28be",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/afkslicedockerfile.test.mjs",
@@ -1584,7 +1536,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "ade5f7f059bd93e9f7456f2a3a65aa0e8b02dd83be100308526453e3f50a1bec",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/afkslicelabel.test.mjs",
@@ -1600,7 +1552,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "b5d2ebaefe2dd0112da66a3471296f7bc156dac3112dc83d2c862313e89d8b2c",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/afksync/afksync-helpers.mjs",
@@ -1616,7 +1568,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "a1ecce1b90bdcf97a92a95969c10791b9a324c4131600a05dfdae6cdc7022fd6",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/afksync/afksync-helpers.mjs",
@@ -1632,7 +1584,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "2763b2ee84a47d9c030fed44e86829bdbcd191702a2bd4475fc9581b1f248af5",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/afksyncscopenote.test.mjs",
@@ -1648,7 +1600,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "2c976590214cb49349fc4fb4ef64c31ded5151b8442f541effc69e940dd96988",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/afksyncscopenote.test.mjs",
@@ -1664,7 +1616,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "4a15908c55de8c1a2f4bbd7cb79bc11412f35a11098b8d889574106e4f2e429c",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/envcheck-helpers.mjs",
@@ -1680,7 +1632,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "e7553a1ee224d1cad86e5ebd4706040e49ca71e8a970fa4e5a067b956a10550c",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/envcheck-helpers.mjs",
@@ -1696,7 +1648,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "e56bce0f43ba92f63d21694adb11817000da6cd123def06958199e0aec08aaa0",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/envcheck-keygatephase.test.mjs",
@@ -1712,7 +1664,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "f2e9da5b1579ec3d19c31c1a6f5be84e6cd8a0ff73cadca6ab71dbe5abc59748",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/envcheck-keygatephase.test.mjs",
@@ -1728,7 +1680,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "da9207125ee663d7562bd24984695a81cf14e77b56f997570a9933a15b70d34a",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/envcheck-keygatephase.test.mjs",
@@ -1744,7 +1696,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "5a7811a6bb70b6781cc10765ec1c65f170f4094a15276a256e741593efb418c6",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/envcheck-launchcredential.test.mjs",
@@ -1760,7 +1712,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "4492f7670e64ea3a1b75560b1a27c7c2e260fc8932a9002976f61e1e26601df1",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/envcheck-launchcredential.test.mjs",
@@ -1776,7 +1728,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "caf4024322e4fae0526bd6b88b135fc87fb6a33316d115fba72ef48aae8212a0",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/envcheck-modelsphase.test.mjs",
@@ -1792,7 +1744,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "8df14628b5272f931da03f6445be7f338d72658beff3c226c3bda1322bed11a6",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/envcheck-modelsphase.test.mjs",
@@ -1808,7 +1760,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "d4a4b040051c54eba8c097cc39b8fed65a6561ed83d4fec6cbf134b4bf1fb405",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/envcheck-proxyshapes.test.mjs",
@@ -1824,7 +1776,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "4734249f22bcc93cdc584f2c7646cfd8c269ec00bc547b580bc12f2f77e638d5",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/envcheck-vocabgates.test.mjs",
@@ -1840,7 +1792,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "499742d7a7a2ef90eba439d0c827a43b82faa0de981012ab578d2168bbb39acb",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/envcheck-vocabgates.test.mjs",
@@ -1856,7 +1808,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "2576922d0f4955125df60cdfd7e3e293529ed65a27d7a1e5efa385986f9035be",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/envcheck-wire.test.mjs",
@@ -1872,7 +1824,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "3b44ea78fb38a06b4841fcc02d147493ffd8babb6aa0c2cb0672aea3bf8ae601",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/gitleakspin-launchers.mjs",
@@ -1888,7 +1840,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "d05168e7d3bce657837e6c7620750768b2fb34adebceb32147758ecf1fd708a0",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/imagetag.test.mjs",
@@ -1904,7 +1856,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "f8672f269cd18c84d51bbb1dad8ed1861ab7ec353e3956faeaa39f9ee6be0eeb",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/interactiveslice/interactiveslice-refusal.test.mjs",
@@ -1920,7 +1872,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "9adad9f2b1770875e1d4baf2a7767c4421fb4b1ff286a2fa419e3d38a4d846dc",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/interactiveslice/interactiveslice-refusal.test.mjs",
@@ -1936,7 +1888,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "ce5ba2d6026493e9aad40afe836c8385a07c69aaff1f58bf6592da33f2b535a6",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/interactiveslice/interactiveslice-render.test.mjs",
@@ -1952,7 +1904,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "da4840ea82614b50bb8d968c7afb68fa9eac3884f36f9272e95a44e22a0819bc",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/interactiveslice/interactiveslice-render.test.mjs",
@@ -1968,7 +1920,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "38a199e44402d6f8add3d66bf151d66e60a6e13fa67efa5af287211587a6accb",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/keygate/keygate-lockstep.test.mjs",
@@ -1984,7 +1936,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "493a7f8cc81c55cc9d8e942b75883a5a52f57228f079938c28c0c94e8e3331f8",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/keygatescope.test.mjs",
@@ -2000,7 +1952,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "c1401298b1f3636849128e8120b8cb1c785ba1147af4b10ec0aee7b3fa006bcd",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/launcherdeps.test.mjs",
@@ -2016,7 +1968,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "3cf9c0b593e9f57f0858a74b7f4721ac7922b51a813d641ce1c91b3b9206e469",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/launcherexit-advisor.test.mjs",
@@ -2032,7 +1984,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "2a169e939914c1ce1145ec8d18c2b916d1bd7d4642c863249d19e9811c23e804",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/launcherexit-advisor.test.mjs",
@@ -2048,7 +2000,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "3ec66d3ce2bef7f35453d81776f829ce0d01a55f9c38e9058d175f97e6d677ab",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/launcherlib.test.mjs",
@@ -2064,7 +2016,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "faba8d965e049e469557b7aeb3e5c167182eaad280cc0cf38fb7ce71396ee85c",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/launcherrefuse.test.mjs",
@@ -2080,7 +2032,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "58072cc92ecba3c618f79062e0c43cb2764287d6c7535907af8c50ab8619bd23",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/launchersession.test.mjs",
@@ -2096,7 +2048,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "223a7bbf65edf811b68e3bc0d607ca4e87ba292fec604c6644fcb663554f9988",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/modelflag.test.mjs",
@@ -2112,7 +2064,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "9aff657f4c853495ad849261c2ffe871e5041ee669c060b93deb9e70b40471c8",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/modelsfile.test.mjs",
@@ -2128,7 +2080,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "5d45b82c8edbfac5f719319815124fd88dcbf8ed578525b1567ae68e87d9102b",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/modelsfile.test.mjs",
@@ -2144,22 +2096,6 @@
       "edit_end": null,
       "edit_text": null,
       "id": "9c5e46185794f1385990043afdd8b33c8833c959988a87c4a73f1a338fda3eee",
-      "classification": "new"
-    },
-    {
-      "path": "bin/lib/test/modelsup/modelsup-lifecycle.test.mjs",
-      "line": 160,
-      "column": 11,
-      "severity": "warning",
-      "rule": "swallowed-error",
-      "message": "This error handler does nothing, so the failure disappears silently.",
-      "fix": "Handle the error, log it with context, or let it propagate.",
-      "matching_total": null,
-      "next_offset": null,
-      "edit_start": null,
-      "edit_end": null,
-      "edit_text": null,
-      "id": "285c4913e22fcafd719034b1b0ce595ee797e4587ecb1dbf069493d5a94b1949",
       "classification": "unchanged"
     },
     {
@@ -2176,7 +2112,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "0744e08b7d29380e664a0c4e4497de6578c43a75f5384c79ed0f1ca73d42d540",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/providerdoc-helpers.mjs",
@@ -2192,7 +2128,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "1ebca3f66c186fdc67b3fb6841b8f9169097998d4ab4d5489c560a2e116ed760",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/providerkeys/providerkeys-helpers.mjs",
@@ -2208,7 +2144,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "207781b4540ce25d0ea961b99589a4f60c93f900840b063d58baef59c15cfcd0",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/providerkeys/providerkeys-wiring.test.mjs",
@@ -2224,7 +2160,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "60eaa9acbac1ee25ef5b41f781887c9ceea96d15c3999b798ad19406360b7523",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/providerkeys/providerkeys-wiring.test.mjs",
@@ -2240,7 +2176,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "d6c585fe3b7b9187b8eccaf5af0d89352e10eb0ab5b68b6f11ec2217eb6e27b2",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/providerkeys/providerkeys-wiring.test.mjs",
@@ -2256,7 +2192,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "bda3bf2793f0738550e246a906f18be137ef4952c5b8b44e185e0fa918fd1f4b",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/render.test.mjs",
@@ -2272,7 +2208,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "5d3a7c7e63aefe15bd6ea91a01b3cb65ec262b6e0263a04334e4e5710bfe7baa",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/render.test.mjs",
@@ -2288,7 +2224,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "91b871f4aeb07903ddba7375ed6e08e356a047e454c5f31f8fc4df110f984577",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/report-basis.test.mjs",
@@ -2304,7 +2240,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "5524be33c2f27928726e79c489d89a750d4ae9b9240cc57d9e7bd3bb3d029a98",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/report-hostrender.test.mjs",
@@ -2320,7 +2256,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "1e998873ea8ff7bd6bae7d68f5c6855ea40215f8c72b5494cd14a6af75086e2c",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/report-hostrender.test.mjs",
@@ -2336,7 +2272,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "6ce24aad20c523fcf8480e0bac4a60d07101ac0303cb5979902ff39c20885f5d",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/safeinstall-container.test.mjs",
@@ -2352,7 +2288,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "85857dd0ec060568bba2223b2a64a463b797b3f039e8321c9f64a8fc25806af2",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/safeinstall.test.mjs",
@@ -2368,7 +2304,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "c03ac24938d1bac2fffc7e05af398b99b189d997bf53da13e25de7e6546108fd",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/seamcontract.test.mjs",
@@ -2384,7 +2320,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "c225a7d5f428e696ae774e0d98f154aab461eaff0e4df6bced33c6a4fb7d8f10",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/secretgate.test.mjs",
@@ -2400,7 +2336,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "fabcc537d015f0b2b077ca2bab1c17c4da26a1a1a9059a82badfcac86c3baf38",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/secretgate.test.mjs",
@@ -2416,7 +2352,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "ee2776dfa1f991721a404fa1f4e499740004a9d66d55eea674c59686aeb07478",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/secretgategate.test.mjs",
@@ -2432,7 +2368,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "d8f6e7cf8bb26bad7b555ceab238209184d9590a903122cb184c4fe0d22ee23f",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/shipgate.test.mjs",
@@ -2448,7 +2384,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "5482ca94faaa67c26baabf72fc78d7be2da80ce421c5faeb13505dc178b95b5d",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/shipgate.test.mjs",
@@ -2464,7 +2400,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "d802e1f58ca59506fc57f0a0030aeff1a0977e35ce326fafdfc12a3d7cf0bdd3",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/shipmanifest-generated.test.mjs",
@@ -2480,7 +2416,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "3b2ed2a45cd459ed56aa9b0f41361bd025c6be8ac06321e798347d83ffa87b03",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/storebootstrap.test.mjs",
@@ -2496,7 +2432,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "16355d66777e75e0df4e6b01e8ada453048effdf431fc30941e13e7681ae657d",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/storebootstrap.test.mjs",
@@ -2512,7 +2448,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "ff85f91b6babb2288db2511dcb3ff7fb698e8c294be29f83191a9efad35800dd",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/storebootstrap.test.mjs",
@@ -2528,7 +2464,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "b1b11ab162637bced9b5ed7a772ed1c36a9065d406a54bf1fe60b62123acc75d",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/storebootstrap.test.mjs",
@@ -2544,7 +2480,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "b27692b68c60aa07030405896a1ba986d13ad190d41251c58f8de8aee40d9a4c",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/storebootstrap.test.mjs",
@@ -2560,7 +2496,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "8a0c82f8cb5f989cc87190f949805dfe597d9396c255b08994bf9affcae913f7",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/storebootstrap.test.mjs",
@@ -2576,7 +2512,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "41e66d771ce9929644a0618e476d8b7129823d73da0f16f9da9911f7ff97d9df",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/storebootstrap.test.mjs",
@@ -2592,7 +2528,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "0f474836435f1650c6757fc16bc899b90f28bc9a0459627dffe7c609efb69bad",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/storebootstrap.test.mjs",
@@ -2608,7 +2544,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "2e6dc34c28c53b89c9a36179361970d53734de2e8093ef09ce6c5cdd4703c2f6",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/tsname.test.mjs",
@@ -2624,7 +2560,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "50c8c26c2ca555e9a12342dcbaf39d16ddf2bc3e9d69f1ed8212b5b9a4c41e8e",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/verdicts.test.mjs",
@@ -2640,7 +2576,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "30eccd4b15d9de4c552a6d09b88e7e9c247e359d5c075d55a7b507663a9b1642",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/worktreeprovision.test.mjs",
@@ -2656,7 +2592,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "4c43fb4cf2d8bc8b79a0e2a969b82aafec4a5c04e1d2ac7fdb1146c405e1926c",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/lib/test/worktreeprovision.test.mjs",
@@ -2672,7 +2608,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "07d992c9ab38b6d8bb4dc9bd0c4bacfcd80def28c52ec64fb15e9aff8023a6c8",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/test/afkslice.test.mjs",
@@ -2688,11 +2624,11 @@
       "edit_end": null,
       "edit_text": null,
       "id": "3c387a19228e8761ab063b23fccc209a34cac8f4f847c548dcb18c2e1d83b798",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/test/keygatephase.test.mjs",
-      "line": 80,
+      "line": 81,
       "column": 13,
       "severity": "warning",
       "rule": "shell-command",
@@ -2704,11 +2640,11 @@
       "edit_end": null,
       "edit_text": null,
       "id": "371764f74920c1c44911d135d06d619f748ac475cf6629ab417f280f5b87f9ae",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/test/keygatephase.test.mjs",
-      "line": 279,
+      "line": 280,
       "column": 15,
       "severity": "warning",
       "rule": "shell-command",
@@ -2720,7 +2656,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "cf91c2cba61a590584556b9d6381d8217f0482caf428a12a7ebcdefd4c2144b0",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/test/launchersphase.test.mjs",
@@ -2736,7 +2672,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "1eef3244b80b069238fe2fef98039b72ce95cecfa80dfc0fc2964390bb0c27a1",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "bin/test/launchersphase.test.mjs",
@@ -2752,7 +2688,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "5f085b66c30c1930ce0d9818bceaa2974aec3a0d9729ec45e883584eda29112c",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "credential-proxy/src/proxylifecycle/proxylifecycle-managerprobe.mjs",
@@ -2768,7 +2704,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "47c3c78f5e1b114da6bdf27d4b4de9de1a5a92aba114c5a6ee9e7eafb514d444",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "credential-proxy/src/proxylifecycle/proxylifecycle-migrate.mjs",
@@ -2832,7 +2768,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "c38ac3498ef0f136b5e323b69993326f75a7758553ec22c57d06b9c9c9372684",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "credential-proxy/test/proxylifecycle/proxylifecycle-egress.test.mjs",
@@ -2848,7 +2784,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "d27bdbfff6e10fbb6681f7787137ecd8f8f5bd3b0b9d55da8616e91708fd8210",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "credential-proxy/test/proxylifecycle/proxylifecycle-egress.test.mjs",
@@ -2864,7 +2800,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "369aad3f118deaaf2e1778e4240ac62f6301fc91219e378adc38dd8dfd9ca8f9",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "credential-proxy/test/proxylifecycle/proxylifecycle-manager.test.mjs",
@@ -2880,7 +2816,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "021fdb5b9a285d5c140a2c2ec4f5238580b9992e9b89f3b69f1739b88b1abd3b",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "credential-proxy/test/proxylifecycle/proxylifecycle-managerprobe.test.mjs",
@@ -2896,7 +2832,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "fe766ab36503e2b6b99029379247b856c7597c9bb94fe9ef9e57939ce65bff23",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/cezargate/cezargate-lazybase.test.mjs",
@@ -2912,7 +2848,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "efbadb5baa9cd495f55c4b71d6f66caf25c155d9d24ad3dc97e3e715dbcaf5dd",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/cezargate/cezargate-load.test.mjs",
@@ -2928,7 +2864,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "72764c33fa777aaba4c0df3c7481fb8fdd9601eabaea7de479ef28f0a2a521e0",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/cezargate/cezargate-slots.test.mjs",
@@ -2944,7 +2880,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "2801682547b09ae86836aba41466915e4ce2fbf7f6a39dfad4c91dbfef4f6a40",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/cezargate/cezargate-slots.test.mjs",
@@ -2960,7 +2896,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "814d8129fcf5fbfdf4e335337961b7dd1753232cc976a18faf62a7e0a731a311",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/cezargate/cezargate-suiteskip.test.mjs",
@@ -2976,7 +2912,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "c0441f144daecab06f6d8a1bb17f4aa8ef4ceccf839bca1f8d99607dfde8c99c",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/cezargate/cezargate-trustedgate.test.mjs",
@@ -2992,7 +2928,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "42f3fd93bcdc328007028a545468a190eb2d1754010790c749a4ff62b5d0de2a",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/cezarinstall-fixture.mjs",
@@ -3008,7 +2944,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "6dd3371c12245b6d7585f3ae3b1c55ddf95e916b02eefbc836e4ef827bbe3926",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/cezarinstall-workflow.test.mjs",
@@ -3024,7 +2960,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "8c892f8fb9473ddc29af800225a8d17c95132aa9ae67663a4009768e3d7160f3",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/cezarinstall-workflow.test.mjs",
@@ -3040,7 +2976,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "7699b0b58b4e8737251031a978443b567334c134ff8b01edcae5db6af44eef16",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/cezarinstall-workflow.test.mjs",
@@ -3056,7 +2992,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "3b834f493419b536301f959702dcfde848017e7ca6cedcdd8e1bc01e7d97adaa",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/cezarrepair.test.mjs",
@@ -3072,7 +3008,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "827d62d1285f189d94653f3b44dc92f6715d4afd5eadea81b0d2ed6177094617",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/gitignore.test.mjs",
@@ -3088,7 +3024,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "b0003c204d31dbe7f176a9ff8781cc5c119af17edde09b1b1bba76d243dc9e62",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/hostprofile.test.mjs",
@@ -3104,7 +3040,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "333ca0f76a0e6562d680c5aa39802d3f543ea51fc326e343466167bd60418a8f",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/repowiserecipe.test.mjs",
@@ -3120,7 +3056,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "0cabcfeaa2197e4f6bfca72418212963bc7ae1c4a41fd6371f377b5593ad0474",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/scaffoldjs.test.mjs",
@@ -3136,7 +3072,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "1d71439bc48fb19753aead490cfd4cae1cd6ddc6c821084094ba99cf593b78bc",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/servicefolder-helpers.mjs",
@@ -3152,7 +3088,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "f989d3158728869701a760e3ed2df20c88c00e86c5c9381c8f66d1ff472cbb60",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/servicefolder-helpers.mjs",
@@ -3168,7 +3104,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "03635d123dfacfde3ee7f62b9c9123665ef42df277906019a056711af6060be9",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/servicefolder-twins.test.mjs",
@@ -3184,7 +3120,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "0fd6a8c61458ebcd42d4418c1d080f193a8cb142d62d2d8a494e8fdd7ee7fdd7",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/servicefolder-twins.test.mjs",
@@ -3200,7 +3136,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "b48866c0dfdedcbaccbd6ed905db7aab3eb72d99f24a3bb9a76e8f8395bfe244",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/servicefolder-twins.test.mjs",
@@ -3216,7 +3152,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "08564866e9444cd9cd31740ffe0a5174165ee843d58eee5f9f40d367ae33bd3d",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/shipmanifest.test.mjs",
@@ -3232,7 +3168,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "91dfd1d805626a544c9ab46b2fdee96528135543f52d8712fb3769a5a30d1bfd",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/shippedmanifest/shippedmanifest-helpers.mjs",
@@ -3248,7 +3184,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "2c6d4e3818469147da9465135d356aa1708d2448f5affce2d963bb8af6b41ddf",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/suitesupervisor.test.mjs",
@@ -3264,7 +3200,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "754bd7aa11fbcb1199dbb90fe408e68aaf4b3b49d418f71bd5524f53a8a86a95",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/suitesupervisor.test.mjs",
@@ -3280,7 +3216,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "498f8d4af13e993a2ddc0edab6415023aed5ea9645770631109a1dd7341c4594",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/suitesupervisor.test.mjs",
@@ -3296,7 +3232,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "324740bc9b0f485b24411e51e6d22b93a182d7cabaccfbe8c1cef50ac77318d2",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/suitesupervisor.test.mjs",
@@ -3312,7 +3248,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "b1b0fe8e942ce68958fe53063f2551c2831973d543c72442c007df10150d1548",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/templategolden-images.test.mjs",
@@ -3328,7 +3264,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "d3898ce7e4d5fd63a3ca03b6ff5746810c9dbb58de19c6328c34a778d1376672",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/templategolden-images.test.mjs",
@@ -3344,7 +3280,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "190fcf3f4dda50c0e067fadbc14aaa3c555ee5003eee179b0311520635587be4",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/templategolden-kit.mjs",
@@ -3360,7 +3296,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "f159183b9778a652527e2c7a0404961566929a96d63c0f3cb0cbed1750748ee6",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/templategolden-kit.mjs",
@@ -3376,7 +3312,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "5c9e30b3ada14dbeee4a2f1e8ee2d68ed0423a381dd9c715af1eed60fe9a5b85",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/templategolden-piwork.test.mjs",
@@ -3392,7 +3328,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "22502adf7fd32bff64cb674e8da34a567728ba13a08330fdb92abe9a0624108d",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/verifylocal-secrets-head.test.mjs",
@@ -3408,7 +3344,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "7b0927873b404b13c36f0f0aeb54e3574cd7a90c78d1454576c92d14523a2d12",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/verifylocal-tmpdir.test.mjs",
@@ -3424,7 +3360,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "014a9ae0687105ac5db39eced8e3129d6a12a25b76c0784a8c65596146fc0593",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/verifylocal-tmpdir.test.mjs",
@@ -3440,7 +3376,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "e86738f6745cce9ae08f704f7a7aae97444ed526b799e1dda8eb0b10c79dc5ea",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/verifylocal-tmpdir.test.mjs",
@@ -3456,7 +3392,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "b4e894380016e2e854fbb851bdc0e25e282148efa52af2b678a1c2d52872e2d5",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/worktreelock.test.mjs",
@@ -3472,7 +3408,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "75de0cad787e5439f281ab25d90cc7f4ce7e9798af8941cecb0b1f60c5c5e821",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "guards/worktreelock.test.mjs",
@@ -3488,7 +3424,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "c50271faba49e9664513f9e70dd07c59facd9659717a4bd05d6fc9b3a21e27c8",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "harness/fixtures/compatroundtrip/scaffold/bin/init-repo.sh",
@@ -3632,7 +3568,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "641da6ebdbf57ed8629862dbd715422bdf7ee629096cbfa19bfd2f4d8bda00ec",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "harness/lib/afkliveharness.mjs",
@@ -3648,7 +3584,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "15a2d467a6ee76c53b7081fa60b920677bed8a546a7168587ca34a632c6f5ebf",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "harness/lib/afklivestub.mjs",
@@ -3664,7 +3600,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "f099d936744e7382d9b17b15fa0f2a93f946ea910d5e00ccd8508448e2c95ce1",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "harness/lib/afkrunlogfixture.mjs",
@@ -3680,7 +3616,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "8c0edc3696c7f3523d8e447e74355753242d303d538b0b679e974676fe8e1ff7",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "harness/lib/afkslicefixture.mjs",
@@ -3696,7 +3632,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "a9afab386bcaf10d06a824f763e6b6d4fbfe7290bf45bed64bbd21a8bc090636",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "harness/lib/compatenv.mjs",
@@ -3712,11 +3648,11 @@
       "edit_end": null,
       "edit_text": null,
       "id": "b90907bc87d51ef27e70f482c15ca55e380af57fb48ea841f34d7d3a87e8bcee",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "harness/lib/compatmaterialize.mjs",
-      "line": 55,
+      "line": 61,
       "column": 16,
       "severity": "warning",
       "rule": "shell-command",
@@ -3728,11 +3664,11 @@
       "edit_end": null,
       "edit_text": null,
       "id": "40af12aa8dfe78d03345d2ed3b3f0a0130a4d497def310bf7782cc8ae4bca3d6",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "harness/lib/compatmaterialize.mjs",
-      "line": 65,
+      "line": 71,
       "column": 17,
       "severity": "warning",
       "rule": "shell-command",
@@ -3744,7 +3680,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "dd9f8c4ef8508cec568ed0accba8944df6741b7182ff5cc4c0e5fbbae6504c69",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "harness/lib/interactiveslicekit.mjs",
@@ -3760,7 +3696,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "6adb0af75d8025bcf383f48cf430e5d895ac4a13cec1cb92f21c1f165605170c",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "harness/lib/regenfixture.mjs",
@@ -3776,7 +3712,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "1e5f470a117e5656f9940007e545cc7684af842e2f2517e75ce95a922e006b01",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "harness/lib/regenfixture.mjs",
@@ -3792,7 +3728,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "f4d7ae538123dc9d6b735408076ae7ec1da7b0597cb3a7999657efc8767a19e4",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "harness/lib/shiptopo.mjs",
@@ -3808,7 +3744,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "2cee3785065300c1511268816dc2fad967e2dc08b106648f1d57b0039294d733",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "harness/lib/stampvalues.mjs",
@@ -3824,7 +3760,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "9322322b890433e1747eb0ff420edac3702d6d4939bf9d9abfaee4bce9c6ded7",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "harness/lib/stampvalues.mjs",
@@ -3840,7 +3776,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "dd36f01771f23b8f607e1df0da17b835c77689e75ac062a1405701f8e78b83a6",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "harness/lib/v8tolcov.mjs",
@@ -3888,7 +3824,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "d97360abbc145bcc20113ee80738eb1f854ab124a246dcd2697c9dfc8a62a668",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "herdr/src/herdr/herdr-ladder-wire.mjs",
@@ -3920,7 +3856,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "3d311d8d90cddfcd0321b62a4ba05cf859c54189766b5ae644f7caa1049164df",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "herdr/test/herdrrelease-exit.test.mjs",
@@ -3936,7 +3872,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "f89dbfa8e53cac42b2c8c2088f2190bb1e5a4bbb817ec0ececbcac37f094a224",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "herdr/test/herdrrelease-fixture.mjs",
@@ -3952,7 +3888,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "f3fd62bed1de098a499be0fd99a5326219d3286b8e0d5f3b75ff92419ac39570",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "herdr/test/herdrrelease.test.mjs",
@@ -3968,7 +3904,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "a2609dcdbbcb9d358aa233be7ee66817c9f0487d9456e12458e3ec1e7a04d1fa",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "herdr/test/herdrrestore/herdrrestore-argv.test.mjs",
@@ -3984,7 +3920,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "6d8222ee19529002db6a0c6bb212c774c87265727ecabb3b9bb23c29f5bf7277",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "herdr/test/herdrrestore/herdrrestore-argv.test.mjs",
@@ -4000,7 +3936,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "b6d1e9030dfba971881fda31459b84611ec2ae3a290fa7b45d1e43bf5c6c5fc7",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "herdr/test/herdrrestore/herdrrestore-flow.test.mjs",
@@ -4016,7 +3952,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "94c9a0e1b8dc06b36edffdfa88361a9c2200126671d31605f658b591f2b83a2d",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "scanners/src/ccnscanlib/baseline.py",
@@ -4112,7 +4048,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "2fc1786abb851830c954117e83cf8f778ab627300cce5500d100d1ad44076cc5",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "scripts/suite-supervisor.py",
@@ -4144,7 +4080,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "c28f3b6ae8b6f90a9edd0c21ed63b59699a302eb200ceb0b00a6062b0b1ff42c",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "test/bashcov-report.test.mjs",
@@ -4160,7 +4096,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "c1fe7dd01d293a6e6a2e0ba2f2b16a2c12e8fa5f2c3b2b084cbbe47d27574dc7",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "test/bashcov.test.mjs",
@@ -4176,7 +4112,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "4e691c8b64da90bf6c6e73d8f049e4f4785f450e1b09c6a809012bb83a917e09",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "test/bashcov.test.mjs",
@@ -4192,7 +4128,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "f8fba708cb8e2c81099f576e96bfd74e8b0f4b38833b93c0252b134f145af20f",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "test/bashcov.test.mjs",
@@ -4208,7 +4144,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "fcba7a5a39ba162daadd1654ddfbc4d3e5302fabb32b1b764bd80a388307051c",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "test/compatroundtrip-fixture.test.mjs",
@@ -4224,7 +4160,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "f3b95be777645214310234b360d54b8114eb0bf31d2eb2fd892af305353efa85",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "test/e2e/smoke.sh",
@@ -4288,7 +4224,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "d0f3595f8a89fe9b79089542d9f40a98e89c70e6028832ac4ab67c6b1e937381",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "test/e2esmoke/e2esmoke-ambient.test.mjs",
@@ -4304,7 +4240,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "58081c5ecf28a12644c469330259b0f57e18f900b1eef3c741b7b2dc8984ce03",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "test/e2esmoke/e2esmoke-controlflow.test.mjs",
@@ -4320,7 +4256,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "b28b48b64abef61fec2e5caaf242af267253c740676a6c49d645363e51d10b98",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "test/e2esmoke/e2esmoke.test.mjs",
@@ -4336,7 +4272,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "fc6a8c0ef394f7c451b6b0f8cd69f24a6171b260226e0e32ddc806d9a1a822b2",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "test/reprovision-report.test.mjs",
@@ -4352,7 +4288,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "2a3484d90f7046ad301e5f27c483415b17325587a66db6cf09513f52f0f1fcb3",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "test/reprovision-report.test.mjs",
@@ -4368,7 +4304,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "129fde23546e70bba40a9913a5eded44a2132543a245605dc02a1eda5130f601",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "test/reprovision-wiring.test.mjs",
@@ -4384,7 +4320,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "b207a146d4ac7f565035016a4c9f06040c2d30bf58bd9f4fbe13655dd336ff4c",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "test/reprovision.test.mjs",
@@ -4400,7 +4336,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "93fdb7a7e618dc2719deff23fd2e631ebe6066828f003d62aaf1c7634b1f4d42",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "test/reprovision.test.mjs",
@@ -4416,7 +4352,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "d7efab8cd39053ff1232e85813f8c16d07bfe346d148a6fad0ef7c4343f20568",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "tui-run/src/pipatch-cli.mjs",
@@ -4464,7 +4400,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "b1ba9c7016ccd0efb9f9d0dd9aefefe0370108a1a003164604bada78e40840d4",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "vito/cezar-image/src/cezarimage/cezarimage-pins.mjs",
@@ -4480,7 +4416,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "7d2ac22f0420cfc2907fa79129e2b197dcdcbe426a66253918dac15b52d668d1",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "vito/cezar-image/src/cezarimage/cezarimage-sources.mjs",
@@ -4512,7 +4448,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "bac08c7cbf10a7306fb107bcfc1f5483df951fc0ac082c785ab6ef92e41a4398",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "vito/cezar-image/test/cezarimage/cezarimage-tools.test.mjs",
@@ -4528,7 +4464,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "c69a24caca85bc2b44100e1a36c32e69af1a17bc270861af6644db55cc9defcc",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "vito/cezar-launch/src/cezarlaunch/cezarlaunch-export.mjs",
@@ -4576,7 +4512,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "7f65f56202466f532abe2244d396cea4748bf5e5d3747baeef51aba8a764217d",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "vito/cezar-launch/test/cezar/cezar-sweep.test.mjs",
@@ -4592,7 +4528,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "aa2b482f86878bec0a2886b117fcafd5d3aab94c517bc29d7a522baecb7455c5",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "vito/cezar-launch/test/cezar/cezar-truth.test.mjs",
@@ -4608,7 +4544,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "6012fee94febd1c5596b7412972d108e8fe2d966749b74d577c80f01f5b41192",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "vito/cezar-launch/test/cezar/cezar.test.mjs",
@@ -4624,7 +4560,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "e9356d487e9f9a84a882b9ee78786036ff09ea7eada96d4ee452775060cb64ae",
-      "classification": "new"
+      "classification": "unchanged"
     },
     {
       "path": "vito/cezar-launch/test/cezarlaunch/cezarlaunch-npmcache.test.mjs",
@@ -4640,22 +4576,6 @@
       "edit_end": null,
       "edit_text": null,
       "id": "8be97c610ba144e638a4ca1a7f91c562ced4ce27d66c7013c12723b0606d8a59",
-      "classification": "new"
-    },
-    {
-      "path": "vito/cezar-launch/test/cezarlaunch/signalpolicy.test.mjs",
-      "line": 7,
-      "column": 7,
-      "severity": "warning",
-      "rule": "structural-twins",
-      "message": "'fakeTarget' has the same structure as 'fakeProc' at vito/credential-proxy/test/vitoproxy/signalpolicy.test.mjs:7, so a fix to one is probably needed in the other.",
-      "fix": "It differs from 'fakeProc' only in `t` where it has `p` and `77` where it has `4242`; keep one, and pass what differs in as parameters.",
-      "matching_total": null,
-      "next_offset": null,
-      "edit_start": null,
-      "edit_end": null,
-      "edit_text": null,
-      "id": "1d3803a69d178900ad2ce58973bbf23a1f407bc1509a95408ed318f2b5f36006",
       "classification": "unchanged"
     },
     {
@@ -4704,22 +4624,6 @@
       "edit_end": null,
       "edit_text": null,
       "id": "bcb1dbd75493985f87bd65ffc9b2cac522d2d43fbb336fdef13fce5ec7e3a654",
-      "classification": "new"
-    },
-    {
-      "path": "vito/credential-proxy/test/vitoproxy/signalpolicy.test.mjs",
-      "line": 7,
-      "column": 7,
-      "severity": "warning",
-      "rule": "structural-twins",
-      "message": "'fakeProc' has the same structure as 'fakeTarget' at vito/cezar-launch/test/cezarlaunch/signalpolicy.test.mjs:7, so a fix to one is probably needed in the other.",
-      "fix": "It differs from 'fakeTarget' only in `p` where it has `t` and `4242` where it has `77`; keep one, and pass what differs in as parameters.",
-      "matching_total": null,
-      "next_offset": null,
-      "edit_start": null,
-      "edit_end": null,
-      "edit_text": null,
-      "id": "be1cb8bb49a125efbc5b06df26989d389f7e26cb70d3a5caf4304d746f7010ec",
       "classification": "unchanged"
     },
     {
@@ -4752,7 +4656,7 @@
       "edit_end": null,
       "edit_text": null,
       "id": "1dda69dc853c2bab3eac76d43f45b52a89431a19e57041d2c0ba6b611ff3182b",
-      "classification": "new"
+      "classification": "unchanged"
     }
   ]
 }

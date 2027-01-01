@@ -50,7 +50,7 @@ export function captureTopUpLines({ branch, why, gate }) {
 }
 
 
-export async function reuseCaptureTopUp({ root, tree, branch, hostBranch, gate, keys, out, commit = null }) {
+export async function reuseCaptureTopUp({ root, tree, branch, gate, keys, out, commit = null }) {
   assert(typeof tree === "string" && tree.length > 0, `the top-up first asks whether THIS tree's capture record is fresh, and the record is keyed by the tree, so an empty tree would judge no capture record at all`);
   assert(typeof root === "string" && root.length > 0, `the top-up builds its throwaway worktree and its log under ${JSON.stringify(root)}, and an empty root would build them in the launcher's own tree`);
   if (!hasArgv(gate.captureArgv)) return null;
@@ -81,7 +81,7 @@ export async function gateWholeTree({ root, tree, branch, hostBranch, gate, out,
   if (bash) return bash;
   const keys = gateKeysFor({ root, tree, branch, gateKeys });
   if (reuseGatePass({ root, keys, branch, out, treeKeyed, gate: "whole-tree", readPass: readSuitePass, reuseLine: suiteReuseLine })) {
-    const refusal = await reuseCaptureTopUp({ root, tree, branch, hostBranch, gate, keys, out, commit });
+    const refusal = await reuseCaptureTopUp({ root, tree, branch, gate, keys, out, commit });
     if (refusal) return refusal;
     return null;
   }
@@ -114,7 +114,7 @@ export async function runCandidateHostGate({ root, tree, tip, head, gate, out, c
   if (pre.refusal) return { refusal: pre.refusal };
   if (pre.reused) {
     out.write(suiteReuseLine({ branch: "afk/staging", pass: readSuitePass(root) }));
-    const refusal = await reuseCaptureTopUp({ root, tree, branch: "afk/staging", hostBranch: "main", gate, keys: { tip, head, tree }, out, commit });
+    const refusal = await reuseCaptureTopUp({ root, tree, branch: "afk/staging", gate, keys: { tip, head, tree }, out, commit });
     if (refusal) return { refusal };
     return { reused: true };
   }
