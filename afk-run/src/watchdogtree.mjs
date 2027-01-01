@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { DEFAULT_HZ, MAX_CMD_CHARS, MAX_ERRORS, MAX_FILES, MAX_PROCESSES, MAX_SCAN_ENTRIES, SKIP_DIRS, bounded, parseIo, parseStat, readCmdline, readCwd, readFdTargets, readUptime, statSafe } from "./watchdogproc.mjs";
 
-function readText(path) {
-  assert(typeof path === "string" && path.length > 0, `readText reads ${JSON.stringify(path)} as a /proc file's text, and an empty path would read the sampler's own directory instead of the process's`);
-  assert(path.startsWith("/"), `readText reads ${JSON.stringify(path)}, which processOf joins under the proc root, and a relative path would resolve against the sampler's cwd and read a file of the host's tree as a process's`);
+function readText(dir, name) {
+  assert(typeof name === "string" && name.length > 0, `readText reads ${JSON.stringify(dir)}/${name} as a /proc file's text, and an empty name would read the process directory itself instead of a file in it`);
+  const full = resolve(dir, name);
+  assert(full === dir || full.startsWith(dir + sep), `readText reads ${JSON.stringify(name)} resolved under ${JSON.stringify(dir)}, the process directory processOf builds from the proc root, and a name that resolves outside it is not that process's`);
   try {
-    return readFileSync(path, "utf8");
+    return readFileSync(full, "utf8");
   } catch {
     return "";
   }
@@ -18,17 +19,17 @@ function processOf({ pid, dir, uptime, hz, errors }) {
   assert(Array.isArray(errors), `processOf appends unreadable descriptor targets to ${typeof errors}, and readFdTargets pushes onto the one list sampleTree builds and caps`);
   let stat;
   try {
-    stat = parseStat(readText(join(dir, "stat")));
+    stat = parseStat(readText(dir, "stat"));
   } catch {
     return null;
   }
   if (!stat || stat.pid !== pid) return null;
-  const io = parseIo(readText(join(dir, "io")));
+  const io = parseIo(readText(dir, "io"));
   return {
     pid,
     ppid: stat.ppid,
     state: stat.state,
-    cmd: bounded(readCmdline(join(dir, "cmdline")) || stat.comm, MAX_CMD_CHARS),
+    cmd: bounded(readCmdline(dir) || stat.comm, MAX_CMD_CHARS),
     cwd: readCwd(join(dir, "cwd")),
     elapsedSecs: Math.max(0, uptime - stat.starttime / hz),
     cpuTicks: stat.utime + stat.stime,

@@ -143,13 +143,13 @@ export async function runHostBaseline({ root, gate, gh, now, errOut }) {
     : await runBaselineAttempts({ root, gate, now, errOut, range });
   const targetSecs = gate?.targetSecs ?? BASELINE_TARGET_SECS;
   const overTarget = attempts.length > 0 && last.durationSecs > targetSecs;
-  if (!overTarget) clearOverrunStreak(overrunPath);
+  if (!overTarget) clearOverrunStreak(root, overrunPath);
   const failing = baselineFailing(last);
   const retried = attempts.length > 1;
   const record = baselineRecord({ sha, targetSecs, now, attempts, last, overTarget, failing, range });
   writeRecordFile(recordPath, record);
   errOut.write(`${baselineLine({ sha, verdict: last.verdict, durationSecs: record.durationSecs, failing, note: last.note, retried })}\n`);
-  if (overTarget) await handleBaselineOverrun({ path: overrunPath, gh, record, targetSecs, errOut });
+  if (overTarget) await handleBaselineOverrun({ root, path: overrunPath, gh, record, targetSecs, errOut });
   if (last.verdict === "green") {
     for (const a of attempts) rmSync(join(root, a.log), { force: true });
     return { refusal: null, record };

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { failedLabel } from "./afkq-baselinerange.mjs";
 import { fitBlock, indented } from "./afkq-consoleline.mjs";
 
@@ -34,11 +34,13 @@ export function writeRecordFile(path, rec) {
   renameSync(tmp, path);
 }
 
-export function readOverrunRecord(path) {
+export function readOverrunRecord(root, path) {
   assert(typeof path === "string", `readOverrunRecord reads the baseline-overrun streak out of ${JSON.stringify(path)}`);
   assert(typeof path === "string" && path.length > 0, `readOverrunRecord needs a named file: an empty path would read the workdir`);
+  const full = resolve(root, path);
+  assert(full === root || full.startsWith(root + sep), `readOverrunRecord reads the baseline-overrun streak at ${JSON.stringify(path)}, resolved under ${JSON.stringify(root)}, and a streak file outside that tree is not this run's`);
   try {
-    const rec = JSON.parse(readFileSync(path, "utf8"));
+    const rec = JSON.parse(readFileSync(full, "utf8"));
     if (rec && typeof rec === "object") {
       return { streak: Number.isFinite(rec.streak) ? rec.streak : 0, overruns: Array.isArray(rec.overruns) ? rec.overruns.slice(-2) : [] };
     }
@@ -48,8 +50,8 @@ export function readOverrunRecord(path) {
   return { streak: 0, overruns: [] };
 }
 
-export function clearOverrunStreak(path) {
-  const rec = readOverrunRecord(path);
+export function clearOverrunStreak(root, path) {
+  const rec = readOverrunRecord(root, path);
   assert(typeof path === "string", `clearOverrunStreak erases the streak at ${JSON.stringify(path)} when a baseline came back inside its target`);
   assert(typeof rec.streak === "number", `clearOverrunStreak read the streak on disk as ${JSON.stringify(rec.streak)}`);
   if (rec.streak > 0 || rec.overruns.length > 0) writeRecordFile(path, { streak: 0, overruns: [] });
@@ -68,10 +70,10 @@ export function baselineOverrunBody(overruns) {
   ].join("\n");
 }
 
-export async function handleBaselineOverrun({ path, gh, record, targetSecs, errOut }) {
+export async function handleBaselineOverrun({ root, path, gh, record, targetSecs, errOut }) {
   assert(typeof targetSecs === "number", `handleBaselineOverrun counts an overrun against the ${JSON.stringify(targetSecs)}s target the baseline gate allows`);
   assert(typeof gh === "function", `handleBaselineOverrun files the overrun issue through ${JSON.stringify(typeof gh)}, and overruns are counted, never refused`);
-  const rec = readOverrunRecord(path);
+  const rec = readOverrunRecord(root, path);
   rec.streak += 1;
   rec.overruns = [...rec.overruns, { ranAt: record.ranAt, sha: record.sha, durationSecs: record.durationSecs, verdict: record.verdict }].slice(-2);
   writeRecordFile(path, rec);

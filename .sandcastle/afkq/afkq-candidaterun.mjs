@@ -36,7 +36,7 @@ export async function runCandidateAttempt({ root, cand, sandbox, hooks, gate, cr
     a = { status: -1, timedOut: false, error: `the candidate sandbox could not start: ${e?.message ?? e}`, output: "" };
   }
   if (handle) a = await probeExecBounded({ sandbox: handle, argv: gate.argv, timeoutSecs: gate.timeoutSecs, logPath });
-  a.output = probeLogText(logPath);
+  a.output = probeLogText(root, logPath);
   a.log = log;
   a.startedAt = startedAt;
   a.finishedAt = new Date(now()).toISOString();

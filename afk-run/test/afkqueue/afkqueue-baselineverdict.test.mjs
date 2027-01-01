@@ -129,6 +129,7 @@ test("#1897 a filed overrun issue whose streak reset fails says so, and the next
     };
     let err = "";
     const run = () => handleBaselineOverrun({
+      root: h.dir,
       path: streakPath,
       gh,
       record: { ranAt: "2026-01-01T00:00:00.000Z", sha: "a".repeat(40), durationSecs: 311, verdict: "red-suite" },
@@ -140,7 +141,7 @@ test("#1897 a filed overrun issue whose streak reset fails says so, and the next
     assert.match(err, /the streak could not be cleared at .*host-baseline-overruns\.json/);
     assert.match(err, /it stays at 2 and the next over-target baseline adds another note to the same issue/);
     assert.doesNotMatch(err, /could not be filed/);
-    assert.equal(readOverrunRecord(streakPath).streak, 2, "a failed reset keeps the streak on disk");
+    assert.equal(readOverrunRecord(h.dir, streakPath).streak, 2, "a failed reset keeps the streak on disk");
 
     rmSync(staged, { recursive: true });
     err = "";
@@ -148,7 +149,7 @@ test("#1897 a filed overrun issue whose streak reset fails says so, and the next
     assert.equal(creates.length, 1, "the issue is filed once");
     assert.deepEqual(comments, [77], "the next overrun comments the issue it filed instead of filing a second");
     assert.match(err, /added the latest overrun pair to the open issue #77/);
-    assert.equal(readOverrunRecord(streakPath).streak, 0);
+    assert.equal(readOverrunRecord(h.dir, streakPath).streak, 0);
   } finally {
     h.cleanup();
   }
@@ -164,6 +165,7 @@ test("#1897 an overrun issue that could not be filed keeps the streak and never 
       throw new Error("gh: list down");
     };
     await handleBaselineOverrun({
+      root: h.dir,
       path: streakPath,
       gh,
       record: { ranAt: "2026-01-01T00:00:00.000Z", sha: "a".repeat(40), durationSecs: 311, verdict: "red-suite" },
@@ -172,7 +174,7 @@ test("#1897 an overrun issue that could not be filed keeps the streak and never 
     });
     assert.match(err, /the baseline-overrun issue could not be filed \(gh: list down\)/);
     assert.doesNotMatch(err, /the streak could not be cleared/, "a failed filing never reaches the reset");
-    assert.equal(readOverrunRecord(streakPath).streak, 2, "the streak is kept for the next over-target baseline");
+    assert.equal(readOverrunRecord(h.dir, streakPath).streak, 2, "the streak is kept for the next over-target baseline");
   } finally {
     h.cleanup();
   }

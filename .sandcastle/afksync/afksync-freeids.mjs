@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { runGateCommand } from "./afksync-bounded.mjs";
 
 export function freeIdsPassLines(verdict) {
@@ -54,12 +54,14 @@ export function freeIdsRunnerRefusal({ step, gate }) {
   );
 }
 
-function readVerdict(path) {
+function readVerdict(root, path) {
   assert(typeof path === "string" && path.length > 0, `readVerdict reads the JSON the free-identifier checker wrote, and a path that is not one would have the gate read the checker's verdict from no file at all`);
   assert(path.endsWith(".json"), `the gate writes the checker's verdict to a .json path under tmp/ and reads it back here, and a path that is not that file would read the run's log as a verdict`);
-  if (!existsSync(path)) return null;
+  const full = resolve(root, path);
+  assert(full === root || full.startsWith(root + sep), `readVerdict reads the checker's verdict at ${JSON.stringify(path)}, resolved under ${JSON.stringify(root)}, and a verdict that resolves outside that tree is not this run's checker output`);
+  if (!existsSync(full)) return null;
   try {
-    return JSON.parse(readFileSync(path, "utf8"));
+    return JSON.parse(readFileSync(full, "utf8"));
   } catch {
     return null;
   }
@@ -81,7 +83,7 @@ export async function runFreeIdsGate({ root, tree, gate, out }) {
       timeoutSecs: gate.timeoutSecs,
       logPath,
     });
-    const verdict = readVerdict(verdictPath);
+    const verdict = readVerdict(root, verdictPath);
     if (verdict?.verdict === "refuse") return freeIdsVerdictRefusal({ verdict, tail: step.tail });
     if (step.r.status === 0 && verdict?.verdict === "pass") {
       out.write(freeIdsPassLines(verdict));
