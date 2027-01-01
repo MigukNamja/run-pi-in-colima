@@ -25,6 +25,8 @@ function withRepo(initial, fn) {
   git(["config", "commit.gpgsign", "false"]);
   mkdirSync(join(dir, "src"));
   writeFileSync(join(dir, "src", "a.mjs"), "export const a = 1;\n");
+  mkdirSync(join(dir, "vito", "cezar", "lib"), { recursive: true });
+  writeFileSync(join(dir, "vito", "cezar", "lib", "tools.list"), "zanity|binary|0.7.41|v0.7.41|x|y|-|shaZ1|shaZ2|-\nrg|release|15.2.0|v15.2.0|x|y|-|shaR1|shaR2|-\n");
   put(initial);
   git(["add", "-A"]);
   git(["commit", "-q", "-m", "base"]);
@@ -74,13 +76,33 @@ test("#1477: a rename plus a genuinely new finding is refused even when the coun
   });
 });
 
-test("#1477: a changed zanity pin in tools.list exempts no growth", () => {
+test("#1477: a changed zanity pin in tools.list exempts the growth it re-keys", () => {
   withRepo(OLD, ({ dir, git, put, check }) => {
-    mkdirSync(join(dir, "vito", "cezar", "lib"), { recursive: true });
-    writeFileSync(join(dir, "vito", "cezar", "lib", "tools.list"), "zanity|binary|0.7.23|v0.7.23|x|y|-|a|b|-\n");
+    const tools = join(dir, "vito", "cezar", "lib", "tools.list");
+    writeFileSync(tools, readFileSync(tools, "utf8").replace("0.7.41", "0.8.6"));
     put([...OLD, finding("src/a.mjs", "vague-error", "9")]);
     git(["add", "-A"]);
-    assert.equal(check().status, 1);
+    assert.equal(check().status, 0, "the pin bump re-keys findings, so the growth is the bump, not new debt");
+  });
+});
+
+test("#1477: a tools.list change that leaves the zanity version alone exempts no growth", () => {
+  withRepo(OLD, ({ dir, git, put, check }) => {
+    const tools = join(dir, "vito", "cezar", "lib", "tools.list");
+    writeFileSync(tools, readFileSync(tools, "utf8").replace("shaZ1", "shaZ3"));
+    put([...OLD, finding("src/a.mjs", "vague-error", "9")]);
+    git(["add", "-A"]);
+    assert.equal(check().status, 1, "a digest-only re-pin does not re-key findings");
+  });
+});
+
+test("#1477: a non-zanity row change in tools.list exempts no growth", () => {
+  withRepo(OLD, ({ dir, git, put, check }) => {
+    const tools = join(dir, "vito", "cezar", "lib", "tools.list");
+    writeFileSync(tools, readFileSync(tools, "utf8").replace("15.2.0", "15.3.0"));
+    put([...OLD, finding("src/a.mjs", "vague-error", "9")]);
+    git(["add", "-A"]);
+    assert.equal(check().status, 1, "only the zanity row's version exempts growth");
   });
 });
 
