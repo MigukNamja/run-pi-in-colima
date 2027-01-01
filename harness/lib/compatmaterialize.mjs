@@ -48,6 +48,12 @@ function provisionHome(work) {
   const home = join(work, "home");
   mkdirSync(join(home, ".pi", "agent", "npm", "node_modules"), { recursive: true });
   cpTree(join(SCAFFOLD, ".sandcastle", "models.json"), join(home, ".pi", "agent", "models.json"));
+  const eraSep = ERA_MODEL_REF.indexOf("/");
+  assert(eraSep > 0, `provisionHome split ERA_MODEL_REF ${JSON.stringify(ERA_MODEL_REF)} into the fixture settings.json's defaultProvider/defaultModel, and a value with no "/" would write an empty provider — the installer's derived-model gate would then refuse the round trip this fixture exists to exercise`);
+  writeFileSync(
+    join(home, ".pi", "agent", "settings.json"),
+    JSON.stringify({ defaultProvider: ERA_MODEL_REF.slice(0, eraSep), defaultModel: ERA_MODEL_REF.slice(eraSep + 1) }, null, 2),
+  );
   const writes = NPM_EXTENSIONS.map((pkg) => {
     const pkgDir = join(home, ".pi", "agent", "npm", "node_modules", pkg);
     return `mkdir -p ${JSON.stringify(pkgDir)} && printf '%s\\n' ${JSON.stringify(JSON.stringify({ name: pkg, version: "9.9.9" }) + "\\n")} > ${JSON.stringify(join(pkgDir, "package.json"))}`;

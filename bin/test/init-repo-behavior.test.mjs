@@ -22,6 +22,7 @@ function fakeHome() {
   const home = mkdtempSync(join(tmpdir(), "initbh-home-"));
   mkdirSync(join(home, ".pi", "agent"), { recursive: true });
   writeFileSync(join(home, ".pi", "agent", "models.json"), JSON.stringify(HOST_MODELS, null, 2) + "\n");
+  writeFileSync(join(home, ".pi", "agent", "settings.json"), JSON.stringify({ defaultProvider: "greenpt", defaultModel: "glm-5.3-flash" }) + "\n");
   return home;
 }
 

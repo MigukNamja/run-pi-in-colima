@@ -56,6 +56,21 @@ kg_provider_table() {
   done < <(jq -r '.providers | to_entries[] | [.key, (.value.baseUrl // ""), (.value.apiKey // "")] | @tsv' "$MODELS_SRC")
 }
 
+kg_derive_default_model() {
+  if [[ "$MODEL_EXPLICIT" -eq 1 ]]; then return 0; fi
+  local cfg="$HOME/.pi/agent/settings.json" ref=""
+  if [[ -f "$cfg" ]]; then
+    ref="$(jq -r 'if (.defaultProvider? // "") != "" and (.defaultModel? // "") != "" then "\(.defaultProvider)/\(.defaultModel)" else "" end' "$cfg" 2>/dev/null)" || ref=""
+  fi
+  if [[ -z "$ref" ]]; then
+    die "No default model to launch with — ~/.pi/agent/settings.json names no defaultProvider/defaultModel pair (the file is absent, unreadable, or names only one of the two).
+  The installer copies your provider set from ~/.pi/agent/models.json but cannot guess the model you launch with.
+  Steps: 1) set pi's default (settings.json defaultProvider + defaultModel), or pass --model <provider/id> (a bare id unique to one copied provider also works); 2) re-run bin/init-repo.sh."
+  fi
+  MODEL="$ref"
+  info "model: derived $MODEL from the host pi config (settings.json defaultProvider/defaultModel) — pass --model to choose another."
+}
+
 kg_resolve_model() {
   pk_model_ref "$MODELS_SRC" "$MODEL" \
     || die "Model reference refused — $PK_MODEL_ERR
@@ -118,6 +133,7 @@ phase_key_gate() {
 ENV_DIR="$REPO/.sandcastle" ENV_FILE="$ENV_DIR/.env"
 kg_preconditions
 kg_report_providers
+kg_derive_default_model
 kg_resolve_model
 kg_rebind_guard
 kg_stale_env_warn

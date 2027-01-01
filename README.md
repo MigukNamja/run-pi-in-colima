@@ -36,7 +36,10 @@ services, four code trees, six seams — is mapped in
   `tensorx` wants `TENSORX_API_KEY` in the store's `provider-keys.env`. A local server
   that needs no key declares the sentinel `"apiKey": "no key required"`
   (that exact string — it is the only spelling) and is copied without any
-  key asked for. Optional but picked up when present:
+  key asked for. The installer also reads **`~/.pi/agent/settings.json`** —
+  without `--model`, the default model is the `defaultProvider` +
+  `defaultModel` pair pi itself launches with; a host that declares no pair
+  is refused with the `--model` remedy. Optional but picked up when present:
   `~/.pi/agent/extensions/` (loose extensions),
   `~/.pi/agent/APPEND_SYSTEM.md` + `AGENTS.md` (context files),
   `~/.pi/agent/advisor.json`.
