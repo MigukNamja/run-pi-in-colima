@@ -48,7 +48,7 @@ export function candidateCrash({ e, state, night, errOut, stop }) {
   return { stopped: true, exit: stop("landing candidate crashed — no ticket session starts", 1) };
 }
 
-export async function candidatePhase({ root, sandbox, hooks, gates, baseline, probe, turn, state, night, now, errOut, out, outboxDir, minutesValue, startedAt, initialFloor, computeFloor, stop }) {
+export async function candidatePhase({ root, sandbox, hooks, gates, baseline, probe, turn, state, night, now, errOut, outboxDir, minutesValue, startedAt, initialFloor, computeFloor, stop }) {
   assert(root.length > 0, `candidatePhase froze the candidate and probed it in the tree at root, and an empty root would freeze a candidate out of the launcher's working directory instead of the tree this run lands into`);
   assert(typeof errOut.write === "function", `candidatePhase wrote the skip, crash and refusal lines to errOut, and the operator reads the phase's outcome from that stream — a stream that is not an object would fail the phase after the candidate tree was already frozen`);
   let floor = initialFloor;

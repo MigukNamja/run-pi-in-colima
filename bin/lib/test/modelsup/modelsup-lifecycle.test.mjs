@@ -157,7 +157,9 @@ test("a state-save failure after the child starts reaps the child and keeps the 
       if (serverPid) {
         try {
           process.kill(serverPid, "SIGKILL");
-        } catch {}
+        } catch {
+          assert.equal(alive(serverPid), false, `the server pid ${serverPid} refused the SIGKILL and is still running, so the test leaks it`);
+        }
         await waitFor(() => (alive(serverPid) ? null : "gone"));
       }
     }

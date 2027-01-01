@@ -152,7 +152,6 @@ export async function runLaunchPhases({ root, sandbox, hooks, gates, turn, state
     night,
     now,
     errOut,
-    out,
     outboxDir,
     minutesValue,
     startedAt: state.startedAt,

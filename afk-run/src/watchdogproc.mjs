@@ -64,11 +64,11 @@ export function parseIo(raw) {
   return out;
 }
 
-export function readCmdline(path) {
-  assert(typeof path === "string" && path.length > 0, `readCmdline reads ${JSON.stringify(path)} for a process's argv, and an empty path would resolve to the pid directory itself and read a directory as a command line`);
-  assert(typeof path === "string" && path.split("/").length > 1, `readCmdline reads ${JSON.stringify(path)}, which processOf joins under the proc root, and a bare name would resolve against the sampler's cwd and read a file of the host's tree as the process's argv`);
+export function readCmdline(dir) {
+  assert(typeof dir === "string" && dir.length > 0, `readCmdline reads the ${JSON.stringify(dir)}/cmdline argv file of one process, and an empty directory would resolve to the sampler's own cwd and read a file of the host's tree as the process's argv`);
+  assert(typeof dir === "string" && dir.split("/").length > 1, `readCmdline reads the ${JSON.stringify(dir)}/cmdline argv file of one process, which readProcesses joins under the proc root, and a directory that collapses to a bare name would resolve against the sampler's own cwd and read a file of the host's tree as the process's argv`);
   try {
-    return readFileSync(path, "utf8").split("\0").filter(Boolean).join(" ").trim();
+    return readFileSync(join(dir, "cmdline"), "utf8").split("\0").filter(Boolean).join(" ").trim();
   } catch {
     return "";
   }

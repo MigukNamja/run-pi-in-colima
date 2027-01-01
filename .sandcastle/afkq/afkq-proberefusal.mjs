@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { PROBE_ARTIFACT, PROBE_RECORD } from "./afkq-constants.mjs";
 import { probeExecBounded, probeTeardown } from "./afkq-probeartifact.mjs";
 import { classifyProbeAttempt } from "./afkq-probeverdict.mjs";
@@ -57,11 +57,13 @@ export function probeRefusal({ verdict, last, unwaivered, differential, sha, att
   };
 }
 
-export function probeLogText(logPath) {
+export function probeLogText(root, logPath) {
   assert(typeof logPath === "string" && logPath.length > 0, `probeLogText reads back the container probe's captured output from ${JSON.stringify(logPath)}`);
   assert(logPath.includes(".sandcastle"), `probeLogText reads the container probe's captured output back from ${JSON.stringify(logPath)}, which the run writes under .sandcastle/logs`);
+  const full = resolve(root, logPath);
+  assert(full === root || full.startsWith(root + sep), `probeLogText reads ${JSON.stringify(logPath)}, resolved under ${JSON.stringify(root)}, and a capture that resolves outside that tree is not this run's probe output`);
   try {
-    return readFileSync(logPath, "utf8");
+    return readFileSync(full, "utf8");
   } catch {
     return "";
   }
@@ -82,7 +84,7 @@ export async function runProbeAttempt({ root, gate, sandbox, hooks, createSandbo
   }
   onHandle(handle);
   if (handle) a = await probeExecBounded({ sandbox: handle, argv: gate.argv, timeoutSecs: gate.timeoutSecs, logPath });
-  a.output = probeLogText(logPath);
+  a.output = probeLogText(root, logPath);
   a.log = log;
   a.startedAt = startedAt;
   a.finishedAt = new Date(now()).toISOString();

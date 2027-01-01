@@ -22,7 +22,7 @@ test("readCmdline joins the NUL-separated argv of a /proc cmdline into one comma
   try {
     const path = join(root, "cmdline");
     writeFileSync(path, "pi\0-p\0--mode\0json\0");
-    assert.equal(readCmdline(path), "pi -p --mode json");
+    assert.equal(readCmdline(root), "pi -p --mode json");
     assert.equal(readCmdline(join(root, "missing")), "");
   } finally {
     rmSync(root, { recursive: true, force: true });

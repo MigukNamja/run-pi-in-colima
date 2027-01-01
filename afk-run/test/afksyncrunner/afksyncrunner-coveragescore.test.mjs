@@ -83,11 +83,11 @@ test("#654 pruning is best-effort: an unreadable capture directory is left alone
 test("#654 the verdict reader returns null on a missing or corrupt verdict file", () => {
   const dir = nonRepoDir("covread-");
   try {
-    assert.equal(tryReadJsonFile(join(dir, "absent.json")), null);
+    assert.equal(tryReadJsonFile(dir, "absent.json"), null);
     writeFileSync(join(dir, "bad.json"), "{not json");
-    assert.equal(tryReadJsonFile(join(dir, "bad.json")), null);
+    assert.equal(tryReadJsonFile(dir, "bad.json"), null);
     writeFileSync(join(dir, "ok.json"), '{"verdict":"pass"}');
-    assert.deepEqual(tryReadJsonFile(join(dir, "ok.json")), { verdict: "pass" });
+    assert.deepEqual(tryReadJsonFile(dir, "ok.json"), { verdict: "pass" });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

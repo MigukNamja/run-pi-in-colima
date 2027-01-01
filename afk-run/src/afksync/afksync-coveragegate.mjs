@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { revOf } from "./afksync-base.mjs";
 import { runGateCommand } from "./afksync-bounded.mjs";
 import { coverageCapturePaths } from "./afksync-capturefiles.mjs";
@@ -13,11 +13,13 @@ export function coveragePassLines(verdict) {
   return `==> The AFK run's sync: coverage pass, ${lines} lines in ${files} files\n    ${verdict.detail}\n`;
 }
 
-export function tryReadJsonFile(path) {
+export function tryReadJsonFile(root, path) {
   assert(typeof path === "string" && path !== "", `tryReadJsonFile reads a gate's record from ${JSON.stringify(path)}, and the coverage gate scores the verdict written there`);
   assert(!path.endsWith(".info"), `tryReadJsonFile reads the JSON record at ${JSON.stringify(path)}, never the lcov beside it — the .info is the coverage's own format`);
+  const full = resolve(root, path);
+  assert(full === root || full.startsWith(root + sep), `tryReadJsonFile reads the gate's record at ${JSON.stringify(path)}, resolved under ${JSON.stringify(root)}, and a record that resolves outside that tree is not this run's`);
   try {
-    return JSON.parse(readFileSync(path, "utf8"));
+    return JSON.parse(readFileSync(full, "utf8"));
   } catch {
     return null;
   }
@@ -34,7 +36,7 @@ export function coverageCliPath() {
 export function captureRecordState({ root, tree }) {
   assert(typeof tree === "string" && tree !== "", `the capture's freshness was asked for tree ${JSON.stringify(tree)}, and the record is keyed by the judged tree oid`);
   const { lcov, record } = coverageCapturePaths(root, tree);
-  const rec = tryReadJsonFile(record);
+  const rec = tryReadJsonFile(root, record);
   assert(rec === null || typeof rec === "object", `the capture record read back from ${JSON.stringify(record)} is ${JSON.stringify(rec)}; a record that is not a record refuses the tree rather than scoring it`);
   if (!rec || rec.tree !== tree) {
     return { fresh: false, why: existsSync(record) ? "the capture record names a different tree (a stale capture)" : "no capture record exists for the judged tree" };
@@ -84,7 +86,7 @@ export async function runCoverageGate({ root, tree, gateKeys = null, commit = nu
       timeoutSecs: gate.timeoutSecs,
       logPath,
     });
-    const verdict = existsSync(verdictPath) ? tryReadJsonFile(verdictPath) : null;
+    const verdict = existsSync(verdictPath) ? tryReadJsonFile(root, verdictPath) : null;
     if (verdict?.verdict === "refuse") return coverageVerdictRefusal({ verdict, tail: step.tail });
     if (step.r.status === 0 && verdict?.verdict === "pass") {
       out.write(coveragePassLines(verdict));

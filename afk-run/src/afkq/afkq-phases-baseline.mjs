@@ -35,7 +35,7 @@ export async function baselinePhase({ root, gates, ghFn, turn, state, summary, n
   return { baseline, stopped: false };
 }
 
-export async function repairRedProbe({ root, sandbox, hooks, gates, baseline, night, now, errOut, out, outboxDir, state, summary, gh, turn, probe, runProbe, stop }) {
+export async function repairRedProbe({ root, sandbox, hooks, gates, night, now, errOut, out, outboxDir, state, summary, gh, turn, probe, runProbe, stop }) {
   assert(typeof outboxDir === "string", `repairRedProbe re-runs the container probe into ${JSON.stringify(outboxDir)}, the outbox the boundary collects the repaired tree's artifact from`);
   assert(typeof probe === "object", `repairRedProbe was handed the probe that came back red as ${typeof probe}; its record is what the repair reads the first failure off`);
   state.probeRepairUsed = true;
@@ -112,5 +112,5 @@ export async function probePhase({ root, sandbox, hooks, gates, baseline, night,
   if (!probe.refusal) return { probe, stopped: false };
   state.lastRefusal = probe.refusal;
   if (!probeRepairable(probe, state, night.humanOnly === true)) return { stopped: true, exit: stop(probe.stopReason, 1) };
-  return await repairRedProbe({ root, sandbox, hooks, gates, baseline, night, now, errOut, out, outboxDir, state, summary, gh, turn, probe, runProbe, stop });
+  return await repairRedProbe({ root, sandbox, hooks, gates, night, now, errOut, out, outboxDir, state, summary, gh, turn, probe, runProbe, stop });
 }

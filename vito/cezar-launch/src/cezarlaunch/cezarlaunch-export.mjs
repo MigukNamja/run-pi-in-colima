@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { COCKPIT_ENTRY, EXPORT_PATH, STATE_DIR } from "../../../cezar-image/src/cezarimage/cezarimage-shared.mjs";
 import { CONTAINER_UID, CezarLaunchError } from "./cezarlaunch-shared.mjs";
 import { cockpitDir } from "./cezarlaunch-mounts.mjs";
@@ -19,7 +19,7 @@ export const EXPORT_SCRIPT = [
   "process.exit(r.status ?? 1);",
 ].join("\n");
 
-export function snapshotSecrets({ home = homedir(), readdir = readdirSync, readFile = (p) => readFileSync(p, "utf8") } = {}) {
+export function snapshotSecrets({ home = homedir(), readdir = readdirSync, readFile = (p) => readFileSync(resolve(home, p), "utf8") } = {}) {
   assert(typeof home === "string", `snapshotSecrets reads the secrets of ${JSON.stringify(home)}, and every caller passes the home whose export the cockpit starts with`);
   const dir = join(home, ".cezar", "secrets");
   let names;

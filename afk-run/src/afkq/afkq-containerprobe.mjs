@@ -51,11 +51,12 @@ export function probeRecord({ now, sha, gate, attempts, last, verdict, hostCensu
   };
 }
 
-export function publishProbeRecord({ recordPath, artifactPath, record, sha, last, retried, errOut }) {
+export function publishProbeRecord({ recordPath, outboxDir, record, sha, last, retried, errOut }) {
   assert(typeof recordPath === "string" && recordPath.length > 0, `publishProbeRecord writes the probe's record to ${JSON.stringify(recordPath)} and its artifact beside it; the outbox is what the launch reads back`);
+  assert(typeof outboxDir === "string" && outboxDir.length > 0, `publishProbeRecord writes the probe's artifact into ${JSON.stringify(outboxDir)}, and an outbox that is not a named directory would put the artifact the launch reads back nowhere it collects`);
   assert(typeof record.verdict === "string", `publishProbeRecord printed a ${JSON.stringify(record.verdict)} verdict on one line; a record without a verdict says nothing about the container`);
   writeRecordFile(recordPath, record);
-  writeFileSync(artifactPath, probeArtifact({ sha, record }));
+  writeFileSync(join(outboxDir, PROBE_ARTIFACT), probeArtifact({ sha, record }));
   errOut.write(`${probeLine({ sha, verdict: record.verdict, durationSecs: record.durationSecs, consumed: record.waivers.consumed, unwaivered: record.failing, retried, note: last?.note })}\n`);
 }
 
@@ -63,7 +64,6 @@ export async function runContainerProbe({ root, sandbox, hooks, gate, createSand
   assert(typeof outboxDir === "string" && outboxDir.length > 0, `runContainerProbe puts the probe's artifact in ${JSON.stringify(outboxDir)} and its logs under ${JSON.stringify(root)}; both are what the boundary collects`);
   assert(gate === null || typeof gate === "object", `runContainerProbe ran the container probe under the ${typeof gate} gate it was handed; the gate names the sandbox command and its bound`);
   const recordPath = join(root, ".sandcastle", PROBE_RECORD);
-  const artifactPath = join(outboxDir, PROBE_ARTIFACT);
   mkdirSync(join(root, ".sandcastle", "logs"), { recursive: true });
   mkdirSync(outboxDir, { recursive: true });
   const sha = baseSha ?? gitOut(["rev-parse", "HEAD"], root) ?? "unknown";
@@ -92,7 +92,7 @@ export async function runContainerProbe({ root, sandbox, hooks, gate, createSand
     unwaivered,
     baseline,
   });
-  if (!checkOnly) publishProbeRecord({ recordPath, artifactPath, record, sha, last, retried, errOut });
+  if (!checkOnly) publishProbeRecord({ recordPath, outboxDir, record, sha, last, retried, errOut });
   if (verdict === "green" || verdict === "green-modulo-waivers") return { refusal: null, record };
   return probeRefusal({ verdict, last, unwaivered, differential, sha, attempts, retried, record });
 }
