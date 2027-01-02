@@ -86,6 +86,20 @@ function overlayWorkingTree(root, dir) {
   }
 }
 
+function carryOriginMain(root, dir) {
+  assert(typeof root === "string" && root.length > 0 && typeof dir === "string" && dir.length > 0, `carryOriginMain was asked to carry ${JSON.stringify(root)}'s remote-tracking main into ${JSON.stringify(dir)}, and a blank tree would resolve the clone's base against a repository other than the one just cloned`);
+  const found = git(["rev-parse", "--verify", "-q", "refs/remotes/origin/main"], { cwd: root, encoding: "utf8" });
+  const sha = found.stdout.trim();
+  if (found.status !== 0 || sha === "") return;
+  assert(sha.length === 40, `the source's refs/remotes/origin/main resolved to ${JSON.stringify(sha)}, which is not a full commit sha, and a clone pointed at it judges the whole-tree gate against a history nobody carried`);
+  const set = git(["update-ref", "refs/remotes/origin/main", sha], { cwd: dir, encoding: "utf8" });
+  assert(set.status === 0, `the clone refused to set origin/main to ${sha}: ${(set.stderr || "").trim()}`);
+  const held = git(["cat-file", "-e", `${sha}^{commit}`], { cwd: dir, encoding: "utf8" });
+  assert(held.status === 0, `the clone does not carry ${sha} as a commit, and a base ref the scanner cannot resolve reads as no base at all and skips the cap-cross rule instead of judging the tree`);
+  const check = git(["rev-parse", "origin/main"], { cwd: dir, encoding: "utf8" }).stdout.trim();
+  assert(check === sha, `the clone's origin/main reads ${check} after the update wrote ${sha}, and a base ref resolving to a different commit measures the suite's gate against a history the source never carried`);
+}
+
 export function createSuiteClone(root) {
   assert(typeof root === "string" && root.length > 0, `createSuiteClone cloned ${JSON.stringify(root)} into its own tmp directory, and the suite runs there so a concurrent merge in the live tree cannot read as drift`);
   const parent = join(root, "tmp");
@@ -108,6 +122,7 @@ export function createSuiteClone(root) {
     throw new Error(`suite clone checkout failed: ${(co.stderr || "").trim()}`);
   }
   assert(existsSync(join(dir, ".git")), `git cloned ${JSON.stringify(root)} into ${JSON.stringify(dir)} and checked it out, so the directory is a repository — the suite's own git commands run in it and would read the live tree's state otherwise`);
+  carryOriginMain(root, dir);
   overlayWorkingTree(root, dir);
   for (const rel of LINKED) {
     if (existsSync(join(root, rel))) symlinkSync(join(root, rel), join(dir, rel));
