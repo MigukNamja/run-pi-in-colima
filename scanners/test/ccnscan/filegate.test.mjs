@@ -4,7 +4,8 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { REPO, censusLine, codeLines, gitTree, jsonLines, runFiles, runMirror, tempMirror, tempTree, writeTree } from "./helpers.mjs";
+import { REPO, SCANNER, censusLine, codeLines, gitTree, jsonLines, runFiles, runMirror, tempMirror, tempTree, writeTree } from "./helpers.mjs";
+import { createSuiteClone, removeSuiteClone } from "../../../.github/scripts/suiteclone.mjs";
 import { classSteps, rows } from "../../../.github/scripts/test/steplist.mjs";
 
 test("#657: a change that touches a file past the ceiling has to land it at or under 200 — trimming to 295 is not a repair", () => {
@@ -88,6 +89,48 @@ test("#657: the whole tree is clean under the gate's exact command", () => {
   assert.equal(Number(m[2]), 0, `no file is over its ceiling (census: ${censusLine(r.stdout)})`);
   assert.equal(Number(m[3]), 0, `no file in this change crossed a ceiling and stayed above the soft cap (census: ${censusLine(r.stdout)})`);
   assert.ok(Number(m[1]) > 200, "the judged set covers the tree, not a slice");
+});
+
+test("#657: the suite clone carries the source's remote-tracking origin/main, so a stale local main cannot drag the gate's base back into merged history", () => {
+  const root = mkdtempSync(join(tmpdir(), "ccnscan-staleorigin-"));
+  try {
+    const git = (args) => {
+      const r = spawnSync("git", args, { cwd: root, encoding: "utf8" });
+      assert.equal(r.status, 0, `git ${args.join(" ")} failed in the fixture: ${r.stderr}`);
+      return r;
+    };
+    const baseLines = codeLines(288).split("\n").slice(0, -1);
+    const gapLines = [...baseLines.slice(0, 100), ...Array.from({ length: 13 }, (_, i) => `export const w${i} = ${i};`), ...baseLines.slice(111)];
+    const commit = (message) => git(["-c", "user.email=g@t", "-c", "user.name=g", "commit", "-qam", message]);
+    git(["init", "-q", "-b", "main"]);
+    writeFileSync(join(root, ".gitignore"), "tmp/\n");
+    writeFileSync(join(root, "grow.mjs"), `${baseLines.join("\n")}\n`);
+    git(["add", "-A"]);
+    commit("base");
+    writeFileSync(join(root, "grow.mjs"), `${gapLines.join("\n")}\n`);
+    commit("gap");
+    const gapSha = git(["rev-parse", "HEAD"]).stdout.trim();
+    git(["checkout", "-q", "--detach"]);
+    git(["branch", "-f", "main", "HEAD~1"]);
+    git(["update-ref", "refs/remotes/origin/main", gapSha]);
+    const clone = createSuiteClone(root);
+    try {
+      const cloneScan = (dir) => spawnSync("python3", [SCANNER, ".", "--files", "--fail"], { cwd: dir, encoding: "utf8", env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("VERIFY_") && !key.startsWith("GIT_"))) });
+      const green = cloneScan(clone);
+      assert.equal(green.status, 0, `stdout: ${green.stdout}\nstderr: ${green.stderr}`);
+      assert.match(green.stdout, /files=1 over=0 crossed=0/, "the clone judges the tree against the remote-tracking base its own history already carries");
+      const planted = [...gapLines.slice(0, 50), ...Array.from({ length: 13 }, (_, i) => `export const x${i} = ${i};`), ...gapLines.slice(53)];
+      writeFileSync(join(clone, "grow.mjs"), `${planted.join("\n")}\n`);
+      const red = cloneScan(clone);
+      assert.equal(red.status, 1, `stdout: ${red.stdout}\nstderr: ${red.stderr}`);
+      assert.match(red.stdout, /grow\.mjs lines=300 ceiling=300 reach=303 soft=200/, "a change planted against the same base is still refused");
+      assert.match(red.stdout, /files=1 over=0 crossed=1/, "the planted crossing is the only offender");
+    } finally {
+      removeSuiteClone(clone);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("#657: the mirror's filelength step passes a clean tree and prints the census, and fails a planted offender — the gate's exact behavior", () => {
